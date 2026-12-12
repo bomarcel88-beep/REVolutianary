@@ -1,122 +1,554 @@
+
 "use strict";
 
-(() => {
-    const API_BASE = (window.HACKSTAGE_API_BASE_URL || "http://localhost:8000").replace(/\/$/, "");
-    const SESSION_KEY = "hackstage_refresh_session_v1";
-    let accessToken = null;
-    let refreshFlight = null;
-    const session = () => { try { return JSON.parse(sessionStorage.getItem(SESSION_KEY) || "null"); } catch { return null; } };
-    const saveSession = (refreshToken, portal) => sessionStorage.setItem(SESSION_KEY, JSON.stringify({ refreshToken, portal }));
-    const clearSession = () => { accessToken = null; sessionStorage.removeItem(SESSION_KEY); };
-    const authPath = (portal, action) => portal === "ADMIN" ? `/api/v1/admin/auth/${action}` : `/api/v1/auth/${action}`;
+// =========================================
+// REVOLUTION — AUTH CONFIGURATION
+// =========================================
 
-    async function decode(response) {
-        if (response.status === 204) return null;
-        const type = response.headers.get("content-type") || "";
-        const body = type.includes("application/json") ? await response.json() : null;
-        if (!response.ok) throw Object.assign(new Error(body?.error?.message || body?.detail || "The request could not be completed."), { status: response.status });
-        return body;
+const CONFIG = {
+    loginEndpoint: "/api/auth/login",
+    registerEndpoint: "/api/auth/register",
+
+    userRedirect: "/app",
+    adminRedirect: "/admin",
+
+    timeout: 15000
+};
+
+// =========================================
+// ICONS
+// =========================================
+
+function refreshIcons() {
+    if (window.lucide) {
+        lucide.createIcons();
     }
-    async function raw(path, options = {}) {
-        const controller = new AbortController();
-        const timeout = setTimeout(() => controller.abort(), 15000);
-        try {
-            const response = await fetch(`${API_BASE}${path}`, {
-                ...options,
-                signal: options.signal || controller.signal,
-                headers: { Accept: "application/json", ...(options.body ? { "Content-Type": "application/json" } : {}), ...options.headers }
-            });
-            return await decode(response);
-        } catch (error) {
-            if (error.name === "AbortError") throw new Error("The server request timed out.");
-            if (error instanceof TypeError) throw new Error("Could not connect to the server.");
-            throw error;
-        } finally { clearTimeout(timeout); }
+}
+
+refreshIcons();
+
+// =========================================
+// DOM ELEMENTS
+// =========================================
+
+const loginForm = document.getElementById("login-form");
+
+const registerForm = document.getElementById("register-form");
+
+const passwordInput = document.getElementById("password");
+
+const confirmPasswordInput =
+    document.getElementById("confirm-password");
+
+const formMessage =
+    document.getElementById("form-message");
+
+// =========================================
+// PASSWORD VISIBILITY
+// =========================================
+
+document.querySelectorAll(".password-toggle")
+    .forEach(button => {
+
+        button.addEventListener("click", () => {
+
+            const input = document.getElementById(
+                button.dataset.passwordTarget
+            );
+
+            if (!input) return;
+
+            const visible = input.type === "password";
+
+            input.type = visible
+                ? "text"
+                : "password";
+
+            button.innerHTML = visible
+                ? '<i data-lucide="eye-off"></i>'
+                : '<i data-lucide="eye"></i>';
+
+            button.setAttribute(
+                "aria-label",
+                visible
+                    ? "Hide password"
+                    : "Show password"
+            );
+
+            button.setAttribute(
+                "aria-pressed",
+                String(visible)
+            );
+
+            refreshIcons();
+
+        });
+
+    });
+
+// =========================================
+// MESSAGES
+// =========================================
+
+function showMessage(message, type = "error") {
+
+    if (!formMessage) return;
+
+    formMessage.textContent = message;
+
+    formMessage.classList.toggle(
+        "success",
+        type === "success"
+    );
+
+    formMessage.hidden = false;
+
+}
+
+function clearMessage() {
+
+    if (!formMessage) return;
+
+    formMessage.textContent = "";
+    formMessage.hidden = true;
+
+    formMessage.classList.remove("success");
+
+}
+
+// =========================================
+// LOADING STATE
+// =========================================
+
+function setLoading(form, loading, text) {
+
+    const button = form.querySelector(".submit-button");
+
+    const label = button.querySelector(".button-label");
+
+    button.disabled = loading;
+
+    label.textContent = text;
+
+    form.setAttribute(
+        "aria-busy",
+        String(loading)
+    );
+
+}
+
+// =========================================
+// PASSWORD CONFIRMATION
+// =========================================
+
+function validatePasswordMatch() {
+
+    if (!confirmPasswordInput || !passwordInput) {
+        return true;
     }
-    async function refresh() {
-        if (refreshFlight) return refreshFlight;
-        const saved = session();
-        if (!saved?.refreshToken || !saved?.portal) throw new Error("Your session has expired.");
-        refreshFlight = (async () => {
-            const data = await raw(authPath(saved.portal, "refresh"), { method: "POST", body: JSON.stringify({ refresh_token: saved.refreshToken }) });
-            accessToken = data.access_token;
-            saveSession(data.refresh_token, saved.portal);
-            return data;
-        })();
-        try { return await refreshFlight; }
-        catch (error) { if (error.status === 401) clearSession(); throw error; }
-        finally { refreshFlight = null; }
-    }
-    async function request(path, options = {}, retry = true) {
-        if (!accessToken && session() && !options.noAuth) await refresh();
-        const headers = { ...(options.headers || {}) };
-        if (accessToken && !options.noAuth) headers.Authorization = `Bearer ${accessToken}`;
-        try {
-            const result = await raw(path, { ...options, headers });
-            return result?.success === true && Object.hasOwn(result, "data") ? result.data : result;
-        } catch (error) {
-            if (error.status === 401 && retry && !options.noRefresh) { await refresh(); return request(path, options, false); }
-            throw error;
+
+    const matches =
+        passwordInput.value ===
+        confirmPasswordInput.value;
+
+    confirmPasswordInput.setCustomValidity(
+        matches
+            ? ""
+            : "Passwords do not match."
+    );
+
+    return matches;
+
+}
+
+if (registerForm) {
+
+    passwordInput.addEventListener(
+        "input",
+        validatePasswordMatch
+    );
+
+    confirmPasswordInput.addEventListener(
+        "input",
+        validatePasswordMatch
+    );
+
+}
+
+// =========================================
+// BACKEND API
+// =========================================
+
+async function authRequest(endpoint, payload) {
+
+    const controller = new AbortController();
+
+    const timeout = setTimeout(() => {
+
+        controller.abort();
+
+    }, CONFIG.timeout);
+
+    try {
+
+        const response = await fetch(endpoint, {
+
+            method: "POST",
+
+            headers: {
+                "Content-Type": "application/json",
+                "Accept": "application/json"
+            },
+
+            credentials: "same-origin",
+
+            body: JSON.stringify(payload),
+
+            signal: controller.signal
+
+        });
+
+        if (
+            response.status === 404 ||
+            response.status === 405
+        ) {
+
+            throw new Error(
+                "Authentication is not available yet."
+            );
+
         }
+
+        if (response.status === 429) {
+
+            throw new Error(
+                "Too many attempts. Please try again later."
+            );
+
+        }
+
+        const contentType =
+            response.headers.get("content-type") || "";
+
+        if (!contentType.includes("application/json")) {
+
+            throw new Error(
+                "Unexpected server response. Please try again."
+            );
+
+        }
+
+        const data = await response.json();
+
+        if (!data || typeof data !== "object") {
+
+            throw new Error(
+                "Invalid server response."
+            );
+
+        }
+
+        if (!response.ok || data.success !== true) {
+
+            throw new Error(
+
+                typeof data.message === "string"
+
+                    ? data.message
+
+                    : "Something went wrong. Please try again."
+
+            );
+
+        }
+
+        return data;
+
+    } catch (error) {
+
+        if (error.name === "AbortError") {
+
+            throw new Error(
+                "Connection timed out. Please try again."
+            );
+
+        }
+
+        if (error instanceof TypeError) {
+
+            throw new Error(
+                "Could not connect. Check your internet connection."
+            );
+
+        }
+
+        throw error;
+
+    } finally {
+
+        clearTimeout(timeout);
+
     }
 
-    window.HackstageAPI = Object.freeze({
-        baseUrl: API_BASE, request,
-        get: (path, query) => {
-            const params = query ? new URLSearchParams(Object.entries(query).filter(([, value]) => value !== undefined && value !== null).map(([key, value]) => [key, String(value)])) : null;
-            return request(path + (params?.size ? `?${params}` : ""));
-        },
-        post: (path, payload) => request(path, { method: "POST", body: JSON.stringify(payload) }),
-        patch: (path, payload) => request(path, { method: "PATCH", body: JSON.stringify(payload) }),
-        delete: path => request(path, { method: "DELETE" })
-    });
-    window.AuthManager = Object.freeze({
-        async login(email, password) {
-            const data = await request("/api/v1/auth/login", { method: "POST", body: JSON.stringify({ email, password }), noAuth: true, noRefresh: true });
-            if (!data?.access_token || !data?.refresh_token || !["ADMIN", "USER"].includes(data.user?.role)) throw new Error("The server returned an invalid login response.");
-            accessToken = data.access_token;
-            saveSession(data.refresh_token, data.user.role);
-            return data.user;
-        },
-        async ensureSession(requiredRole) {
-            if (!session()) throw new Error("Please log in to continue.");
-            await refresh();
-            const saved = session();
-            const user = await request(authPath(saved.portal, "me"), {}, false);
-            if (user.role !== saved.portal) throw new Error("The account role changed. Please sign in again.");
-            if (requiredRole && user.role !== requiredRole) throw Object.assign(new Error("This account cannot access this page."), { user });
-            return user;
-        },
-        async logout() {
-            const saved = session();
-            if (saved?.refreshToken && saved?.portal) {
-                try { await raw(authPath(saved.portal, "logout"), { method: "POST", body: JSON.stringify({ refresh_token: saved.refreshToken }) }); }
-                finally { clearSession(); }
-            } else clearSession();
-        },
-        redirectForRole: role => window.location.assign(role === "ADMIN" ? "/admin/index.html" : "/app/dashboard.html"),
-        clearSession
+}
+
+// =========================================
+// LOGIN
+// =========================================
+
+if (loginForm) {
+
+    loginForm.addEventListener("submit", async event => {
+
+        event.preventDefault();
+
+        if (
+            loginForm.getAttribute("aria-busy") === "true"
+        ) {
+            return;
+        }
+
+        clearMessage();
+
+        if (!loginForm.reportValidity()) return;
+
+        const formData = new FormData(loginForm);
+
+        const payload = {
+
+            email: String(
+                formData.get("email") || ""
+            ).trim(),
+
+            password: String(
+                formData.get("password") || ""
+            ),
+
+            remember:
+                formData.get("remember") === "on"
+
+        };
+
+        setLoading(
+            loginForm,
+            true,
+            "Logging in..."
+        );
+
+        let redirecting = false;
+
+        try {
+
+            const data = await authRequest(
+                CONFIG.loginEndpoint,
+                payload
+            );
+
+            const role = String(
+                data.user?.role || ""
+            ).toLowerCase();
+
+            if (
+                role !== "admin" &&
+                role !== "user"
+            ) {
+
+                throw new Error(
+                    "Invalid account role."
+                );
+
+            }
+
+            showMessage(
+                "Login successful. Redirecting...",
+                "success"
+            );
+
+            const destination = role === "admin"
+
+                ? CONFIG.adminRedirect
+
+                : CONFIG.userRedirect;
+
+            window.location.assign(destination);
+
+            redirecting = true;
+
+        } catch (error) {
+
+            showMessage(error.message);
+
+        } finally {
+
+            if (!redirecting) {
+
+                setLoading(
+                    loginForm,
+                    false,
+                    "Log in"
+                );
+
+            }
+
+        }
+
     });
 
-    const loginForm = document.getElementById("login-form");
-    const formMessage = document.getElementById("form-message");
-    if (loginForm) loginForm.addEventListener("submit", async event => {
+}
+
+// =========================================
+// REGISTER
+// =========================================
+
+if (registerForm) {
+
+    registerForm.addEventListener("submit", async event => {
+
         event.preventDefault();
-        if (!loginForm.reportValidity() || loginForm.getAttribute("aria-busy") === "true") return;
-        formMessage.hidden = true;
-        const button = loginForm.querySelector(".submit-button");
-        const label = button.querySelector(".button-label");
-        button.disabled = true; label.textContent = "Logging in…"; loginForm.setAttribute("aria-busy", "true");
+
+        if (
+            registerForm.getAttribute("aria-busy") === "true"
+        ) {
+            return;
+        }
+
+        clearMessage();
+
+        if (!validatePasswordMatch()) {
+
+            confirmPasswordInput.reportValidity();
+
+            return;
+
+        }
+
+        if (!registerForm.reportValidity()) return;
+
+        const formData = new FormData(registerForm);
+
+        const payload = {
+
+            fullName: String(
+                formData.get("fullName") || ""
+            ).trim(),
+
+            username: String(
+                formData.get("username") || ""
+            ).trim(),
+
+            email: String(
+                formData.get("email") || ""
+            ).trim(),
+
+            password: String(
+                formData.get("password") || ""
+            )
+
+        };
+
+        if (payload.fullName.length < 2) {
+
+            showMessage(
+                "Please enter your full name."
+            );
+
+            return;
+
+        }
+
+        if (
+            !/^[a-zA-Z0-9_]{3,24}$/.test(
+                payload.username
+            )
+        ) {
+
+            showMessage(
+                "Please choose a valid username."
+            );
+
+            return;
+
+        }
+
+        if (payload.password.length < 8) {
+
+            showMessage(
+                "Password must contain at least 8 characters."
+            );
+
+            return;
+
+        }
+
+        setLoading(
+            registerForm,
+            true,
+            "Creating account..."
+        );
+
+        let redirecting = false;
+
         try {
-            const values = new FormData(loginForm);
-            const user = await window.AuthManager.login(String(values.get("email")).trim(), String(values.get("password")));
-            window.AuthManager.redirectForRole(user.role);
-        } catch (error) { formMessage.textContent = error.message || "Could not connect to the server."; formMessage.hidden = false; }
-        finally { button.disabled = false; label.textContent = "Log in"; loginForm.removeAttribute("aria-busy"); }
+
+            await authRequest(
+                CONFIG.registerEndpoint,
+                payload
+            );
+
+            showMessage(
+                "Account created. Welcome to REVOLUTION!",
+                "success"
+            );
+
+            registerForm.reset();
+
+            redirecting = true;
+
+            setTimeout(() => {
+
+                window.location.assign("./login.html");
+
+            }, 1000);
+
+        } catch (error) {
+
+            showMessage(error.message);
+
+        } finally {
+
+            if (!redirecting) {
+
+                setLoading(
+                    registerForm,
+                    false,
+                    "Create account"
+                );
+
+            }
+
+        }
+
     });
-    document.querySelectorAll(".password-toggle").forEach(button => button.addEventListener("click", () => {
-        const input = document.getElementById(button.dataset.passwordTarget);
-        if (input) input.type = input.type === "password" ? "text" : "password";
-    }));
-    if (window.lucide) lucide.createIcons();
-})();
+
+}
+
+// =========================================
+// CLEAR ERRORS WHEN EDITING
+// =========================================
+
+document.querySelectorAll(".auth-form input")
+    .forEach(input => {
+
+        input.addEventListener("input", () => {
+
+            if (
+                !formMessage?.classList.contains("success")
+            ) {
+
+                clearMessage();
+
+            }
+
+        });
+
+    });

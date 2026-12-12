@@ -1,7 +1,9 @@
 
 "use strict";
 
+// =====================================
 // ICONS
+// =====================================
 
 function refreshIcons() {
     if (window.lucide) {
@@ -9,7 +11,9 @@ function refreshIcons() {
     }
 }
 
+// =====================================
 // PAGE CONFIGURATION
+// =====================================
 
 const pages = {
 
@@ -81,7 +85,9 @@ const pages = {
 
 };
 
+// =====================================
 // DOM ELEMENTS
+// =====================================
 
 const navItems = document.querySelectorAll(".nav-item");
 
@@ -101,7 +107,9 @@ const sidebarOverlay = document.getElementById("sidebar-overlay");
 
 const menuButton = document.getElementById("menu-button");
 
+// =====================================
 // TOAST
+// =====================================
 
 let toastTimeout;
 
@@ -121,7 +129,9 @@ function showToast(message) {
 
 }
 
+// =====================================
 // MOBILE SIDEBAR
+// =====================================
 
 function openSidebar() {
 
@@ -153,7 +163,9 @@ menuButton.addEventListener("click", () => {
 
 sidebarOverlay.addEventListener("click", closeSidebar);
 
+// =====================================
 // RECENT ACTIVITY
+// =====================================
 
 const ACTIVITY_KEY = "revolution_admin_activity_v1";
 
@@ -176,7 +188,9 @@ try {
     }
 
 } catch (error) {
+
     console.warn("Could not load activity.", error);
+
 }
 
 function logActivity(message) {
@@ -196,7 +210,9 @@ function logActivity(message) {
         );
 
     } catch (error) {
+
         console.warn("Could not save activity.", error);
+
     }
 
     renderActivity();
@@ -233,14 +249,17 @@ function renderActivity() {
     recentActivity.slice(0, 5).forEach(item => {
 
         const row = document.createElement("div");
+
         row.className = "activity-row";
 
         const icon = document.createElement("i");
+
         icon.setAttribute("data-lucide", "activity");
 
         const details = document.createElement("div");
 
         const message = document.createElement("strong");
+
         message.textContent = item.message;
 
         const date = document.createElement("small");
@@ -259,7 +278,39 @@ function renderActivity() {
 
 }
 
+// =====================================
+// MODULE ERROR
+// =====================================
+
+function showModuleError(name, path, error = null) {
+
+    moduleContent.hidden = false;
+
+    moduleTitle.textContent = `${name} module unavailable`;
+
+    const description = moduleContent.querySelector(
+        ".module-placeholder p"
+    );
+
+    if (description) {
+
+        description.textContent =
+            `Could not initialize ${name}. Check ${path}.`;
+
+    }
+
+    showToast(`Could not load ${name} module.`);
+
+    console.error(
+        `${name}: check ${path}`,
+        error || "Module is missing."
+    );
+
+}
+
+// =====================================
 // PAGE NAVIGATION
+// =====================================
 
 function navigateTo(pageName) {
 
@@ -269,6 +320,8 @@ function navigateTo(pageName) {
 
     const page = pages[pageName];
 
+    // UPDATE SIDEBAR
+
     navItems.forEach(item => {
 
         const active = item.dataset.page === pageName;
@@ -276,25 +329,47 @@ function navigateTo(pageName) {
         item.classList.toggle("active", active);
 
         if (active) {
+
             item.setAttribute("aria-current", "page");
+
         } else {
+
             item.removeAttribute("aria-current");
+
         }
 
     });
 
+    // UPDATE PAGE HEADER
+
     pageTitle.textContent = page.title;
+
     pageDescription.textContent = page.description;
+
     breadcrumbPage.textContent = page.title;
 
     document.title = `REVOLUTION — ${page.title}`;
 
-    // HIDE ALL STATIC SECTIONS
+    // HIDE STATIC SECTIONS
 
     overviewContent.hidden = true;
+
     festivalMapContent.hidden = true;
+
     moduleContent.hidden = true;
+
     headingAction.hidden = true;
+
+    const placeholderDescription = moduleContent.querySelector(
+        ".module-placeholder p"
+    );
+
+    if (placeholderDescription) {
+
+        placeholderDescription.textContent =
+            "This module is currently under development.";
+
+    }
 
     // DEACTIVATE FESTIVAL MAP
 
@@ -302,7 +377,9 @@ function navigateTo(pageName) {
         pageName !== "map" &&
         typeof FestivalMap !== "undefined"
     ) {
+
         FestivalMap.deactivate();
+
     }
 
     // DEACTIVATE RESTAURANTS
@@ -311,45 +388,68 @@ function navigateTo(pageName) {
         pageName !== "restaurants" &&
         typeof Restaurants !== "undefined"
     ) {
+
         Restaurants.deactivate();
+
     }
 
+    // DEACTIVATE ANNOUNCEMENTS
+
+    if (
+        pageName !== "announcements" &&
+        typeof Announcements !== "undefined"
+    ) {
+
+        Announcements.deactivate();
+
+    }
+
+    // =====================================
     // OVERVIEW
+    // =====================================
 
     if (pageName === "overview") {
 
         overviewContent.hidden = false;
+
         headingAction.hidden = false;
 
         if (typeof FestivalMap !== "undefined") {
+
             FestivalMap.updateStats();
+
         }
 
         renderActivity();
 
     }
 
+    // =====================================
     // FESTIVAL MAP
+    // =====================================
 
     else if (pageName === "map") {
 
-        festivalMapContent.hidden = false;
-
         if (typeof FestivalMap !== "undefined") {
+
+            festivalMapContent.hidden = false;
 
             FestivalMap.init();
 
         } else {
 
-            showToast("Festival Map could not be loaded.");
-
-            console.error("FestivalMap module is missing.");
+            showModuleError(
+                "Festival Map",
+                "modules/festival-map/map.js"
+            );
 
         }
 
     }
 
+    // =====================================
     // RESTAURANTS & BARS
+    // =====================================
 
     else if (pageName === "restaurants") {
 
@@ -359,21 +459,81 @@ function navigateTo(pageName) {
 
         } else {
 
-            moduleContent.hidden = false;
-
-            moduleTitle.textContent = "Restaurants module unavailable";
-
-            showToast("Could not load Restaurants module.");
-
-            console.error(
-                "Restaurants module is missing. Check the restaurants.js script path."
+            showModuleError(
+                "Restaurants",
+                "modules/restaurants/restaurants.js"
             );
 
         }
 
     }
 
+    // =====================================
+    // ANNOUNCEMENTS
+    // =====================================
+
+    else if (pageName === "announcements") {
+
+        if (typeof Announcements !== "undefined") {
+
+            try {
+
+                moduleContent.hidden = true;
+
+                Announcements.init();
+
+                const announcementsContent =
+                    document.getElementById(
+                        "announcements-content"
+                    );
+
+                if (announcementsContent) {
+
+                    announcementsContent.hidden = false;
+
+                } else {
+
+                    throw new Error(
+                        "Announcements section was not created."
+                    );
+
+                }
+
+            } catch (error) {
+
+                const announcementsContent =
+                    document.getElementById(
+                        "announcements-content"
+                    );
+
+                if (announcementsContent) {
+
+                    announcementsContent.hidden = true;
+
+                }
+
+                showModuleError(
+                    "Announcements",
+                    "modules/announcements/announcements.js",
+                    error
+                );
+
+            }
+
+        } else {
+
+            showModuleError(
+                "Announcements",
+                "modules/announcements/announcements.js"
+            );
+
+        }
+
+    }
+
+    // =====================================
     // OTHER MODULES
+    // =====================================
 
     else {
 
@@ -393,6 +553,8 @@ function navigateTo(pageName) {
 
     }
 
+    // FINALIZE NAVIGATION
+
     refreshIcons();
 
     closeSidebar();
@@ -404,27 +566,41 @@ function navigateTo(pageName) {
 
 }
 
+// =====================================
+// REQUEST NAVIGATION
+// =====================================
+
 function requestNavigation(pageName) {
 
     if (window.location.hash === `#${pageName}`) {
+
         navigateTo(pageName);
+
     } else {
+
         window.location.hash = pageName;
+
     }
 
 }
 
+// =====================================
 // SIDEBAR NAVIGATION
+// =====================================
 
 navItems.forEach(item => {
 
     item.addEventListener("click", () => {
+
         requestNavigation(item.dataset.page);
+
     });
 
 });
 
+// =====================================
 // QUICK ACTIONS
+// =====================================
 
 document.addEventListener("click", event => {
 
@@ -436,7 +612,9 @@ document.addEventListener("click", event => {
 
 });
 
+// =====================================
 // BROWSER NAVIGATION
+// =====================================
 
 window.addEventListener("hashchange", () => {
 
@@ -446,23 +624,32 @@ window.addEventListener("hashchange", () => {
 
 });
 
+// =====================================
 // CURRENT DATE
+// =====================================
 
 function updateDate() {
 
     document.getElementById("current-date").textContent =
         new Date().toLocaleDateString("en-GB", {
+
             weekday: "short",
+
             day: "numeric",
+
             month: "short",
+
             year: "numeric"
+
         });
 
 }
 
 updateDate();
 
+// =====================================
 // NOTIFICATIONS
+// =====================================
 
 const notificationButton =
     document.getElementById("notification-button");
@@ -500,41 +687,66 @@ document.addEventListener("click", event => {
         !notificationPanel.contains(event.target) &&
         !notificationButton.contains(event.target)
     ) {
+
         setNotifications(false);
+
     }
 
 });
+
+// =====================================
+// KEYBOARD EVENTS
+// =====================================
 
 document.addEventListener("keydown", event => {
 
     if (event.key === "Escape") {
 
         setNotifications(false);
+
         closeSidebar();
 
     }
 
 });
 
+// =====================================
 // LOGOUT
+// =====================================
 
 document.getElementById("logout-button")
-    .addEventListener("click", async () => {
-        try { await window.AuthManager.logout(); }
-        finally { window.location.assign("/auth/login.html"); }
+    .addEventListener("click", () => {
+
+        showToast(
+            "Admin authentication is not connected yet."
+        );
+
     });
 
-// INITIALIZE
+// =====================================
+// INITIALIZE DASHBOARD
+// =====================================
 
-async function startAdminDashboard() {
-    try {
-        await window.AuthManager.ensureSession("ADMIN");
-        refreshIcons();
-        navigateTo(window.location.hash.slice(1) || "overview");
-    } catch (error) {
-        if (error.user) window.AuthManager.redirectForRole(error.user.role);
-        else window.location.replace("/auth/login.html");
-    }
+function initializeDashboard() {
+
+    refreshIcons();
+
+    navigateTo(
+        window.location.hash.slice(1) || "overview"
+    );
+
 }
 
-startAdminDashboard();
+if (document.readyState === "complete") {
+
+    initializeDashboard();
+
+} else {
+
+    window.addEventListener(
+        "load",
+        initializeDashboard,
+        { once: true }
+    );
+
+}

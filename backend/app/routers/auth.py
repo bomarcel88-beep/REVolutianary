@@ -23,15 +23,15 @@ router = APIRouter(prefix="/auth", tags=["user authentication"])
     "/login",
     response_model=AuthTokenResponse,
     dependencies=[Depends(enforce_login_rate_limit)],
-    summary="Log in a USER or ADMIN account",
+    summary="Log in a USER account",
 )
-def unified_login(payload: LoginRequest, db: Session = Depends(get_db)) -> AuthTokenResponse:
+def user_login(payload: LoginRequest, db: Session = Depends(get_db)) -> AuthTokenResponse:
     try:
         return authenticate(
             db,
             email=str(payload.email),
             password=payload.password.get_secret_value(),
-            required_role=None,
+            required_role=UserRole.USER,
         )
     except AuthenticationFailed:
         raise HTTPException(
