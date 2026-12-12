@@ -32,6 +32,8 @@ from app.models.user import utc_now_naive
 from app.services.auth_service import create_admin_account
 from app.services.notification_service import process_due_notifications
 from app.services.live_location_service import LiveLocationService, LOCATION_TTL_SECONDS
+from app.services.live_location_scheduler import notify_expired_locations
+from app.services.live_location_service import live_locations
 from app.websockets.manager import WebSocketManager, manager
 
 TEST_SECRET = "unit-test-only-secret-key-with-at-least-32-characters"
@@ -1087,9 +1089,13 @@ def test_websocket_manager_sends_only_to_requested_user() -> None:
 
     async def scenario() -> None:
         await manager.connect(first_id, first_socket)
+        await manager.connect(first_id, second_socket)
         await manager.connect(second_id, second_socket)
         await manager.send_user(second_id, {"type": "friends.request_received"})
         await manager.disconnect(first_id, first_socket)
+        assert await manager.has_connections(first_id)
+        await manager.disconnect(first_id, second_socket)
+        assert not await manager.has_connections(first_id)
         await manager.disconnect(second_id, second_socket)
 
     asyncio.run(scenario())
@@ -1107,15 +1113,17 @@ def test_live_location_service_requires_opt_in_throttles_and_expires() -> None:
         first = await service.update(user_id, 10, 20, 5)
         assert first and first["latitude"] == 10 and "_updated_at" not in first
         assert await service.update(user_id, 11, 21, 5) is None
+        assert await service.snapshot({user_id})
         async with service._lock:
             service._locations[user_id]["_updated_at"] -= timedelta(seconds=LOCATION_TTL_SECONDS + 1)
+        assert await service.expire() == [user_id]
         assert await service.snapshot({user_id}) == []
         assert await service.remove(user_id) is False
 
     asyncio.run(scenario())
 
 
-def test_live_gps_websocket_routes_only_to_accepted_friend_and_stops_immediately(auth_client) -> None:
+def test_live_gps_websocket_routes_only_to_accepted_friend_and_stops_immediately(auth_client, monkeypatch) -> None:
     client, sessions = auth_client
     sender = add_user(sessions, email="gps-sender@example.com")
     friend = add_user(sessions, email="gps-friend@example.com")
@@ -1135,16 +1143,33 @@ def test_live_gps_websocket_routes_only_to_accepted_friend_and_stops_immediately
         with client.websocket_connect(f"/api/v1/friends/ws?ticket={ticket_a}") as ws_a:
             ws_b.send_json({"type": "friends.locations.request"})
             assert ws_b.receive_json()["data"]["items"] == []
+            ws_a.send_json({"type": "location.update", "latitude": 45, "longitude": 25, "accuracy": 8})
+            denied = ws_a.receive_json()
+            assert denied["type"] == "location.share.status" and denied["data"]["sharing"] is False
             ws_a.send_json({"type": "location.share.start"})
             assert ws_a.receive_json()["data"]["sharing"] is True
+            ws_a.send_json({"type": "location.update", "latitude": 91, "longitude": 25, "accuracy": 8})
+            assert ws_a.receive_json()["data"]["error"] == "Invalid coordinates"
             ws_a.send_json({"type": "location.update", "latitude": 45, "longitude": 25, "accuracy": 8})
             assert ws_b.receive_json()["type"] == "friend.location.update"
             ws_a.receive_json()
             assert client.get("/api/v1/friends/locations", headers=headers[stranger.id]).json()["data"]["items"] == []
-            ws_a.send_json({"type": "location.share.stop"})
-            assert ws_b.receive_json()["type"] == "friend.location.offline"
-            ws_a.receive_json()
+            async def expire_now():
+                async with live_locations._lock:
+                    live_locations._locations[sender.id]["_updated_at"] -= timedelta(seconds=LOCATION_TTL_SECONDS + 1)
+                expired = await live_locations.expire()
+                sent = []
+                async def capture(user_id, event):
+                    sent.append((user_id, event))
+                monkeypatch.setattr(manager, "send_user", capture)
+                with sessions() as db:
+                    await notify_expired_locations(expired, db)
+                return sent
+            expired_events = asyncio.run(expire_now())
+            assert expired_events == [(friend.id, {"type": "friend.location.offline", "data": {"user_id": str(sender.id)}})]
             assert client.get("/api/v1/friends/locations", headers=headers[friend.id]).json()["data"]["items"] == []
+            ws_a.send_json({"type": "location.share.stop"})
+            ws_a.receive_json()
 
 
 def test_targeted_announcement_popup_read_stats_and_deactivation(auth_client, monkeypatch) -> None:

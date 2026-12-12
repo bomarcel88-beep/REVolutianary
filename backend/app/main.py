@@ -21,18 +21,20 @@ from app.routers.friends import router as friends_router
 from app.routers.lineup import router as lineup_router
 from app.routers.notifications import router as notifications_router
 from app.services.notification_scheduler import notification_scheduler_loop
+from app.services.live_location_scheduler import live_location_expiration_loop
 
 
 @asynccontextmanager
 async def lifespan(_app: FastAPI):
-    task = None
+    tasks = [asyncio.create_task(live_location_expiration_loop(), name="hackstage-live-location-expiry")]
     if settings.notification_scheduler_enabled:
-        task = asyncio.create_task(notification_scheduler_loop(), name="hackstage-notification-scheduler")
+        tasks.append(asyncio.create_task(notification_scheduler_loop(), name="hackstage-notification-scheduler"))
     try:
         yield
     finally:
-        if task is not None:
+        for task in tasks:
             task.cancel()
+        for task in tasks:
             try:
                 await task
             except asyncio.CancelledError:

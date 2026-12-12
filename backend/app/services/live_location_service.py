@@ -37,11 +37,20 @@ class LiveLocationService:
         async with self._lock:
             self._sharing.add(user_id)
 
+    async def is_sharing(self, user_id: UUID) -> bool:
+        async with self._lock:
+            return user_id in self._sharing
+
     async def snapshot(self, user_ids: set[UUID]) -> list[dict]:
         now = datetime.now(timezone.utc)
         async with self._lock:
             self._expire_locked(now)
             return [self._public(row) for uid, row in self._locations.items() if uid in user_ids]
+
+    async def expire(self) -> list[UUID]:
+        """Remove stale points once and return owners for offline notifications."""
+        async with self._lock:
+            return self._expire_locked(datetime.now(timezone.utc))
 
     def _expire_locked(self, now: datetime) -> list[UUID]:
         expired = [uid for uid, row in self._locations.items()

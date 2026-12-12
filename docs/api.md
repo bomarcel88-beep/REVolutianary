@@ -238,7 +238,7 @@ WebSocket events are JSON objects `{ "type": "friends.…", "data": { "request_i
 
 ### Live Friends GPS locations
 
-GPS sharing is explicitly enabled by the participant in the browser. The browser sends actual Geolocation API coordinates only through the authenticated one-use-ticket Friends WebSocket. The backend derives the sender identity from the ticket, validates latitude, longitude and accuracy, and routes updates only to currently accepted friends. GPS values are never written to MySQL. The in-memory service expires a location after 90 seconds and rate-limits updates to one every two seconds.
+GPS sharing is explicitly enabled by the participant in the browser. The browser sends actual Geolocation API coordinates only through the authenticated one-use-ticket Friends WebSocket. The backend derives the sender identity from the ticket, validates latitude, longitude and accuracy, and routes updates only to currently accepted friends. GPS values are never written to MySQL. The in-memory service expires a location after 90 seconds and rate-limits updates to one every two seconds. A five-second sweeper emits one `friend.location.offline` invalidation after expiry; the delay after the 90-second TTL is therefore at most five seconds under normal operation.
 
 | Method | Path | Access | Behavior |
 |---|---|---|---|
@@ -294,7 +294,7 @@ The dashboard frontend stores festival settings under `festival_config` and Fest
 
 ## Not implemented in this integration
 
-Password reset, live location, comments, reviews, games, map-layer management, and analytics beyond the overview counts are not exposed by the current backend. REST functionality above does not depend on these planned modules. No live-location or general-purpose event stream is claimed. Friends and lineup events share the existing authenticated Friends WebSocket.
+Password reset, comments, reviews, games, map-layer management, and analytics beyond the overview counts are not exposed by the current backend. REST functionality above does not depend on these planned modules. Friends, Live GPS and lineup events share the existing authenticated Friends WebSocket.
 
 The following routes remain in the original v1 roadmap and are **not currently exposed**. They are listed to preserve the planned API surface; clients must not call them until they are implemented and added to the live OpenAPI document.
 

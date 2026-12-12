@@ -328,4 +328,199 @@
 
         new maplibregl.Popup({
             closeButton: true,
-            offset: 
+            offset: 24
+        })
+            .setLngLat([+p.longitude, +p.latitude])
+            .setDOMContent(content)
+            .addTo(map);
+    }
+
+    function remove(userId) {
+        markers.get(userId)?.remove();
+        markers.delete(userId);
+        people.delete(userId);
+        render();
+    }
+
+    async function snapshot() {
+        try {
+            const result = await api.get("/api/v1/friends/locations");
+            const keep = new Set();
+
+            for (const person of result.items || []) {
+                keep.add(person.user_id);
+                upsert(person);
+            }
+
+            for (const id of markers.keys()) {
+                if (!keep.has(id)) remove(id);
+            }
+        } catch (error) {
+            setStatus(error.message || "Could not load friend locations.");
+        }
+    }
+
+    function handleSocketEvent(message) {
+        if (message.type === "friends.locations.snapshot") {
+            const keep = new Set();
+
+            for (const person of message.data.items || []) {
+                keep.add(person.user_id);
+                upsert(person);
+            }
+
+            for (const id of markers.keys()) {
+                if (!keep.has(id)) remove(id);
+            }
+        } else if (message.type === "friend.location.update") {
+            upsert(message.data);
+        } else if (message.type === "friend.location.offline") {
+            remove(message.data.user_id);
+        } else if (message.type === "friends.friend_removed") {
+            snapshot();
+        } else if (message.type === "location.share.status") {
+            if (message.data.error) setStatus(message.data.error);
+        }
+    }
+
+    function send(message) {
+        return window.HackstageLiveSocket?.send(message) === true;
+    }
+
+    function startShare() {
+        if (!navigator.geolocation) {
+            setStatus("Geolocation is unavailable in this browser.");
+            return;
+        }
+
+        if (!connected) {
+            setStatus("Connecting to live service…");
+            return;
+        }
+
+        setStatus("Requesting location permission…");
+
+        navigator.geolocation.getCurrentPosition(position => {
+            sharing = true;
+            shareButton.textContent = "Disable Live Location";
+            setStatus("Live location sharing is on");
+            send({ type: "location.share.start" });
+            setTimeout(() => sendPosition(position), 50);
+            watchId = navigator.geolocation.watchPosition(
+                sendPosition,
+                error => {
+                    setStatus(error.code === 1
+                        ? "Location permission denied"
+                        : "Location unavailable");
+                    stopShare();
+                },
+                { enableHighAccuracy: true, maximumAge: 5000, timeout: 15000 }
+            );
+        }, error => {
+            setStatus(error.code === 1
+                ? "Location permission denied"
+                : "Location unavailable");
+        }, { enableHighAccuracy: true, maximumAge: 5000, timeout: 15000 });
+    }
+
+    let lastSent = 0;
+
+    function sendPosition(position) {
+        if (!sharing || !connected) return;
+
+        const now = Date.now();
+        if (now - lastSent < 3000) return;
+        lastSent = now;
+
+        send({
+            type: "location.update",
+            latitude: position.coords.latitude,
+            longitude: position.coords.longitude,
+            accuracy: position.coords.accuracy
+        });
+    }
+
+    function stopShare() {
+        if (watchId !== null) navigator.geolocation.clearWatch(watchId);
+        watchId = null;
+        sharing = false;
+
+        if (shareButton) shareButton.textContent = "Enable Live Location";
+        send({ type: "location.share.stop" });
+        setStatus(connected ? "Connected · sharing is off" : "Disconnected");
+    }
+
+    function setVisibility(value) {
+        visible = Boolean(value);
+        for (const marker of markers.values()) {
+            marker.getElement().style.display = visible ? "" : "none";
+        }
+    }
+
+    function initialize() {
+        if (map) return;
+        ui();
+        map = window.RevFestivalMap?.getMap();
+        if (!map) return;
+
+        document.getElementById("rev-compact-open-friends")?.addEventListener("click", () => panel.showModal());
+        document.getElementById("rev-compact-toggle-friends")?.addEventListener("click", () => setVisibility(!visible));
+
+        window.addEventListener("festival:socket-status", event => {
+            connected = event.detail?.connected === true;
+            if (connected) {
+                setStatus(sharing ? "Sharing your live location" : "Connected · sharing is off");
+                if (sharing) send({ type: "location.share.start" });
+                send({ type: "friends.locations.request" });
+                snapshot();
+            } else {
+                setStatus("Connection lost · reconnecting");
+            }
+        });
+        window.addEventListener("festival:live", event => handleSocketEvent(event.detail || {}));
+        window.addEventListener("festival:sync", snapshot);
+        window.addEventListener("festival:logout", cleanup);
+        window.addEventListener("pagehide", onPageHide);
+
+        connected = window.HackstageLiveSocket?.isConnected() === true;
+        if (connected) {
+            send({ type: "friends.locations.request" });
+            snapshot();
+        }
+    }
+
+    function cleanup() {
+        stopShare();
+        clearMapState();
+    }
+
+    function onPageHide() {
+        if (watchId !== null) navigator.geolocation.clearWatch(watchId);
+        watchId = null;
+        clearMapState();
+    }
+
+    function clearMapState() {
+        for (const marker of markers.values()) marker.remove();
+        markers.clear();
+        people.clear();
+    }
+
+    window.RevLiveFriends = Object.freeze({
+        isReady: () => Boolean(map),
+        isSharing: () => sharing,
+        getLocationCount: () => people.size,
+        openPanel: () => panel?.showModal(),
+        toggleVisibility: () => setVisibility(!visible)
+    });
+
+    window.festivalReady?.then(user => {
+        if (!user) return;
+        const wait = setInterval(() => {
+            if (window.RevFestivalMap?.isReady?.()) {
+                clearInterval(wait);
+                initialize();
+            }
+        }, 200);
+    });
+})();

@@ -242,6 +242,8 @@ async def friend_events(websocket: WebSocket, ticket: str = Query(min_length=20,
                 if row:
                     await _send_location_event(db, user_id, "friend.location.update", row)
                     await websocket.send_json({"type": "location.share.status", "data": {"sharing": True, "updated_at": row["updated_at"]}})
+                elif not await live_locations.is_sharing(user_id):
+                    await websocket.send_json({"type": "location.share.status", "data": {"sharing": False, "error": "Sharing has not been enabled"}})
             elif isinstance(message, dict) and message.get("type") in {"location.share.start", "location.share.stop"}:
                 if message["type"] == "location.share.stop":
                     removed = await live_locations.remove(user_id)

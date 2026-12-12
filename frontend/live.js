@@ -363,4 +363,99 @@
         clearInterval(heartbeat);
         clearTimeout(retry);
 
-        retry = setTimeout(
+        retry = setTimeout(connect, Math.min(30000, 1000 * (2 ** attempts++)));
+    }
+
+    async function connect() {
+        if (stopped) return;
+
+        try {
+            const { ticket } = await api.post("/api/v1/friends/ws-ticket");
+            if (stopped) return;
+
+            const url = api.socketUrl("/api/v1/friends/ws");
+            url.searchParams.set("ticket", ticket);
+            socket = new WebSocket(url);
+            let waiting = false;
+
+            socket.onopen = () => {
+                attempts = 0;
+                window.dispatchEvent(new CustomEvent("festival:socket-status", {
+                    detail: { connected: true }
+                }));
+                heartbeat = setInterval(() => {
+                    if (waiting) {
+                        socket.close();
+                        return;
+                    }
+                    if (socket.readyState === WebSocket.OPEN) {
+                        socket.send(JSON.stringify({ type: "ping" }));
+                        waiting = true;
+                    }
+                }, 25000);
+            };
+
+            socket.onmessage = event => {
+                let detail;
+                try { detail = JSON.parse(event.data); } catch { return; }
+                if (detail?.type === "pong") {
+                    waiting = false;
+                    return;
+                }
+                if (typeof detail?.type !== "string") return;
+                window.dispatchEvent(new CustomEvent("festival:live", { detail }));
+                if (/^(announcement\.|notification\.|artist\.performance_approaching|main_stage\.artist_changed|lineup\.)/.test(detail.type)) {
+                    scheduleNotifications();
+                }
+            };
+            socket.onclose = () => {
+                clearInterval(heartbeat);
+                window.dispatchEvent(new CustomEvent("festival:socket-status", {
+                    detail: { connected: false }
+                }));
+                reconnect();
+            };
+            socket.onerror = () => socket.close();
+        } catch {
+            reconnect();
+        }
+    }
+
+    document.addEventListener("click", async event => {
+        if (event.target.closest("[data-notifications]")) window.showNotifications();
+        const logoutButton = event.target.closest("[data-logout]");
+        if (!logoutButton || logoutButton.disabled) return;
+        logoutButton.disabled = true;
+        try { await AuthManager.logout(); }
+        catch { alert("Signed out locally. The server could not confirm logout."); }
+        finally { location.replace(api.url("auth/login.html")); }
+    });
+
+    window.festivalReady = (async () => {
+        if (!AuthManager.hasSession()) {
+            if (restricted) login();
+            return null;
+        }
+
+        try {
+            const user = await AuthManager.ensureSession("USER");
+            document.body.hidden = false;
+            connect();
+            scheduleNotifications();
+            window.addEventListener("online", sync);
+            return user;
+        } catch (error) {
+            if (error.user) AuthManager.redirectForRole(error.user.role);
+            else if (restricted && error.status !== 401) {
+                document.body.replaceChildren();
+                document.body.hidden = false;
+                const retryButton = document.createElement("button");
+                retryButton.className = "festival-action";
+                retryButton.textContent = "Retry";
+                retryButton.onclick = () => location.reload();
+                document.body.append(error.message + " ", retryButton);
+            } else if (error.status !== 401) festivalError(error);
+            return null;
+        }
+    })();
+})();
