@@ -128,7 +128,7 @@ alembic upgrade head
 alembic downgrade -1
 ```
 
-`alembic current`, `upgrade` și `downgrade` au nevoie de un server MySQL accesibil. Migrațiile `20261212_01`–`20261212_11` creează autentificarea, locațiile/restaurantele/meniurile, marker-ele, artiștii, festivalurile și programul, anunțurile, profilurile participante, badge-urile, feed-ul social, setările și activitatea admin, prieteniile, lineup-ul asociat festivalurilor și livrările de notificări. Migrarea `20261212_10` seed-uiește festivalul implicit și leagă de el scenele și performances deja existente. Migrațiile sunt aditive; verifică ținta și revizia curentă înainte de aplicarea pe o bază existentă. Verifică manual SQL-ul înainte de aplicare.
+`alembic current`, `upgrade` și `downgrade` au nevoie de un server MySQL accesibil. Migrațiile `20261212_01`–`20261212_12` creează autentificarea, locațiile/restaurantele/meniurile, marker-ele, artiștii, festivalurile și programul, anunțurile, profilurile participante, badge-urile, feed-ul social, setările și activitatea admin, prieteniile, lineup-ul asociat festivalurilor, livrările de notificări și tabela istorică `friend_presences`. Migrarea `20261212_10` seed-uiește festivalul implicit și leagă de el scenele și performances deja existente. Migrațiile sunt aditive; verifică ținta și revizia curentă înainte de aplicarea pe o bază existentă. Verifică manual SQL-ul înainte de aplicare.
 
 Migrarea lineup generează SQL MySQL offline și a fost verificată cu upgrade/downgrade pe SQLite temporar. Nu a fost aplicată pe `hackstage`; serverul este la revizia `20261212_07`, iar schemele de test HACKSTAGE nu sunt configurate.
 
