@@ -288,19 +288,6 @@ class WebSocketTicket(Base):
     created_at: Mapped[datetime] = mapped_column(DateTime(), nullable=False, default=utc_now_naive)
 
 
-class FriendPresence(Base):
-    """Voluntarily shared approximate festival zone; never stores GPS coordinates."""
-    __tablename__ = "friend_presences"
-    __table_args__ = (Index("ix_friend_presences_festival_expiry", "festival_id", "expires_at"),)
-
-    user_id: Mapped[UUID] = mapped_column(UUIDBinary(), ForeignKey("users.id"), primary_key=True)
-    festival_id: Mapped[UUID] = mapped_column(UUIDBinary(), ForeignKey("festivals.id"), primary_key=True)
-    zone_id: Mapped[UUID | None] = mapped_column(UUIDBinary(), ForeignKey("locations.id"))
-    sharing_enabled: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False, server_default="0")
-    updated_at: Mapped[datetime] = mapped_column(DateTime(), nullable=False, default=utc_now_naive)
-    expires_at: Mapped[datetime | None] = mapped_column(DateTime())
-
-
 class FestivalSetting(Base):
     __tablename__ = "festival_settings"
 

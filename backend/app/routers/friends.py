@@ -2,7 +2,7 @@
 
 import hashlib
 import secrets
-from datetime import timedelta, timezone
+from datetime import datetime, timedelta, timezone
 from uuid import UUID
 
 from fastapi import APIRouter, Depends, HTTPException, Query, Response, WebSocket, WebSocketDisconnect, status
@@ -12,11 +12,12 @@ from sqlalchemy.orm import Session
 from app.core.config import settings
 from app.core.database import get_db
 from app.core.dependencies import require_user
-from app.models import Friendship, ParticipantProfile, User, UserRole, WebSocketTicket, FriendPresence, Festival, Location, Stage
+from app.models import Friendship, ParticipantProfile, User, UserRole, WebSocketTicket
 from app.models.user import utc_now_naive
 from app.schemas.features import FriendRequestOut, FriendSearchOut, WebSocketTicketOut
 from app.services.friend_service import remove_friendship, request_friendship, transition_request
 from app.websockets.manager import manager
+from app.services.live_location_service import live_locations
 
 router = APIRouter(tags=["friends"])
 TICKET_TTL_SECONDS = 60
@@ -26,86 +27,37 @@ def _envelope(data):
     return {"success": True, "data": data, "meta": {}}
 
 
-def _friend_ids(db: Session, user_id: UUID) -> list[UUID]:
+def _friend_ids(db: Session, user_id: UUID) -> set[UUID]:
     rows = db.scalars(select(Friendship).where(Friendship.status == "ACCEPTED",
         or_(Friendship.user_low_id == user_id, Friendship.user_high_id == user_id))).all()
-    return [r.user_high_id if r.user_low_id == user_id else r.user_low_id for r in rows]
+    return {r.user_high_id if r.user_low_id == user_id else r.user_low_id for r in rows}
 
 
-async def _presence_event(db: Session, user_id: UUID, kind: str) -> None:
-    await manager.send_user(user_id, {"type": kind, "data": {"user_id": str(user_id)}})
-    for friend_id in _friend_ids(db, user_id):
-        await manager.send_user(friend_id, {"type": kind, "data": {"user_id": str(user_id)}})
+async def _location_recipients(db: Session, user_id: UUID) -> set[UUID]:
+    return _friend_ids(db, user_id)
 
 
-@router.get("/friends/presence")
-def shared_friend_zones(festival_id: UUID, user: User = Depends(require_user), db: Session = Depends(get_db)):
-    allowed = _friend_ids(db, user.id)
-    if not allowed:
+async def _send_location_event(db: Session, sender_id: UUID, kind: str, data: dict) -> None:
+    for recipient_id in await _location_recipients(db, sender_id):
+        await manager.send_user(recipient_id, {"type": kind, "data": data})
+
+
+@router.get("/friends/locations")
+async def friends_locations(user: User = Depends(require_user), db: Session = Depends(get_db)):
+    ids = _friend_ids(db, user.id)
+    rows = await live_locations.snapshot(ids)
+    if not rows:
         return _envelope({"items": []})
-    rows = db.execute(select(FriendPresence, ParticipantProfile, Location).join(
-        ParticipantProfile, ParticipantProfile.user_id == FriendPresence.user_id).join(
-        Location, Location.id == FriendPresence.zone_id).where(
-        FriendPresence.user_id.in_(allowed), FriendPresence.festival_id == festival_id,
-        FriendPresence.sharing_enabled.is_(True), FriendPresence.expires_at > utc_now_naive(),
-        Location.is_active.is_(True))).all()
-    return _envelope({"items": [{"user_id": str(p.user_id), "username": prof.username,
-        "display_name": prof.display_name or prof.username, "zone_id": str(loc.id), "zone_name": loc.name,
-        "latitude": float(loc.latitude), "longitude": float(loc.longitude),
-        "expires_at": p.expires_at.replace(tzinfo=timezone.utc).isoformat()} for p, prof, loc in rows]})
-
-
-@router.get("/friends/me/presence")
-def own_presence(festival_id: UUID, user: User = Depends(require_user), db: Session = Depends(get_db)):
-    row = db.get(FriendPresence, (user.id, festival_id))
-    valid = bool(row and row.sharing_enabled and row.expires_at and row.expires_at > utc_now_naive())
-    return _envelope({"sharing_enabled": valid, "zone_id": str(row.zone_id) if valid and row.zone_id else None})
-
-
-@router.put("/friends/me/presence")
-async def enable_presence(payload: dict, user: User = Depends(require_user), db: Session = Depends(get_db)):
-    try:
-        festival_id, zone_id = UUID(payload["festival_id"]), UUID(payload["zone_id"])
-    except (KeyError, ValueError, TypeError):
-        raise HTTPException(422, "festival_id and zone_id are required") from None
-    if payload.get("sharing_enabled") is not True:
-        raise HTTPException(422, "Explicit sharing_enabled=true is required")
-    zone = db.scalar(select(Location).join(Stage, Stage.location_id == Location.id).where(
-        Stage.festival_id == festival_id, Location.id == zone_id, Location.is_active.is_(True)))
-    if zone is None or db.get(Festival, festival_id) is None:
-        raise HTTPException(404, "Festival stage zone not found")
-    row = db.get(FriendPresence, (user.id, festival_id))
-    if row is None:
-        row = FriendPresence(user_id=user.id, festival_id=festival_id)
-        db.add(row)
-    row.zone_id, row.sharing_enabled = zone_id, True
-    row.updated_at = utc_now_naive()
-    row.expires_at = row.updated_at + timedelta(hours=2)
-    db.commit()
-    await _presence_event(db, user.id, "friends.presence_updated")
-    return _envelope({"sharing_enabled": True, "zone_id": str(zone_id), "expires_at": row.expires_at.replace(tzinfo=timezone.utc).isoformat()})
-
-
-@router.delete("/friends/me/presence", status_code=status.HTTP_204_NO_CONTENT)
-async def disable_presence(festival_id: UUID, user: User = Depends(require_user), db: Session = Depends(get_db)):
-    row = db.get(FriendPresence, (user.id, festival_id))
-    if row:
-        row.sharing_enabled, row.zone_id, row.expires_at = False, None, None
-        row.updated_at = utc_now_naive()
-        db.commit()
-    await _presence_event(db, user.id, "friends.sharing_disabled")
-    return Response(status_code=204)
-
-
-@router.post("/friends/me/ghost")
-async def enable_ghost_mode(user: User = Depends(require_user), db: Session = Depends(get_db)):
-    rows = db.scalars(select(FriendPresence).where(FriendPresence.user_id == user.id)).all()
+    ids_by_string = {str(uid): uid for uid in ids}
+    profiles = {p.user_id: p for p in db.scalars(select(ParticipantProfile).where(
+        ParticipantProfile.user_id.in_(ids_by_string.values()))).all()}
+    items = []
     for row in rows:
-        row.sharing_enabled, row.zone_id, row.expires_at = False, None, None
-        row.updated_at = utc_now_naive()
-    db.commit()
-    await _presence_event(db, user.id, "friends.sharing_disabled")
-    return _envelope({"ghost_mode": True})
+        uid = ids_by_string.get(row["user_id"])
+        profile = profiles.get(uid)
+        items.append({**row, "username": profile.username if profile else None,
+                      "display_name": (profile.full_name or profile.username) if profile else None})
+    return _envelope({"items": items})
 
 
 def _page(db: Session, query, page: int, limit: int, serializer):
@@ -218,8 +170,8 @@ def list_friends(page: int = Query(1, ge=1), limit: int = Query(20, ge=1, le=100
 async def remove_friend(user_id: UUID, user: User = Depends(require_user), db: Session = Depends(get_db)):
     row = remove_friendship(db, user.id, user_id)
     await _emit("friends.friend_removed", row, user_id)
-    await manager.send_user(user_id, {"type": "friends.presence_removed", "data": {"user_id": str(user.id)}})
-    await manager.send_user(user.id, {"type": "friends.presence_removed", "data": {"user_id": str(user_id)}})
+    await manager.send_user(user_id, {"type": "friends.friend_removed", "data": {"user_id": str(user.id)}})
+    await manager.send_user(user.id, {"type": "friends.friend_removed", "data": {"user_id": str(user_id)}})
     return Response(status_code=204)
 
 
@@ -268,6 +220,37 @@ async def friend_events(websocket: WebSocket, ticket: str = Query(min_length=20,
             message = await websocket.receive_json()
             if isinstance(message, dict) and message.get("type") == "ping":
                 await websocket.send_json({"type": "pong"})
+            elif isinstance(message, dict) and message.get("type") == "friends.locations.request":
+                ids = _friend_ids(db, user_id)
+                rows = await live_locations.snapshot(ids)
+                profiles = {p.user_id: p for p in db.scalars(select(ParticipantProfile).where(ParticipantProfile.user_id.in_(ids))).all()} if ids else {}
+                friends_by_id = {str(uid): uid for uid in ids}
+                items = [{**row, "username": profiles.get(friends_by_id.get(row["user_id"])).username if profiles.get(friends_by_id.get(row["user_id"])) else None,
+                          "display_name": ((profiles.get(friends_by_id.get(row["user_id"])).full_name or profiles.get(friends_by_id.get(row["user_id"])).username) if profiles.get(friends_by_id.get(row["user_id"])) else None)} for row in rows]
+                await websocket.send_json({"type": "friends.locations.snapshot", "data": {"items": items}})
+            elif isinstance(message, dict) and message.get("type") == "location.update":
+                try:
+                    latitude, longitude = float(message["latitude"]), float(message["longitude"])
+                    accuracy = float(message.get("accuracy", 0))
+                except (KeyError, TypeError, ValueError):
+                    await websocket.send_json({"type": "location.share.status", "data": {"sharing": False, "error": "Invalid coordinates"}})
+                    continue
+                if not (-90 <= latitude <= 90 and -180 <= longitude <= 180 and 0 <= accuracy <= 10000):
+                    await websocket.send_json({"type": "location.share.status", "data": {"sharing": False, "error": "Invalid coordinates"}})
+                    continue
+                row = await live_locations.update(user_id, latitude, longitude, accuracy)
+                if row:
+                    await _send_location_event(db, user_id, "friend.location.update", row)
+                    await websocket.send_json({"type": "location.share.status", "data": {"sharing": True, "updated_at": row["updated_at"]}})
+            elif isinstance(message, dict) and message.get("type") in {"location.share.start", "location.share.stop"}:
+                if message["type"] == "location.share.stop":
+                    removed = await live_locations.remove(user_id)
+                    if removed:
+                        await _send_location_event(db, user_id, "friend.location.offline", {"user_id": str(user_id)})
+                    await websocket.send_json({"type": "location.share.status", "data": {"sharing": False}})
+                else:
+                    await live_locations.start(user_id)
+                    await websocket.send_json({"type": "location.share.status", "data": {"sharing": True}})
             else:
                 await websocket.close(code=1008, reason="Client messages are not supported")
                 break
@@ -275,3 +258,5 @@ async def friend_events(websocket: WebSocket, ticket: str = Query(min_length=20,
         pass
     finally:
         await manager.disconnect(user_id, websocket)
+        if not await manager.has_connections(user_id) and await live_locations.remove(user_id):
+            await _send_location_event(db, user_id, "friend.location.offline", {"user_id": str(user_id)})

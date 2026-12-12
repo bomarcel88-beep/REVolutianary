@@ -25,17 +25,8 @@
 
             window.RevFestivalMap?.isReady() &&
 
-            window.RevFriends?.isReady() &&
-
             window.RevHeatmap?.isReady() &&
-
-            window.RevGhost?.isReady() &&
-
-            $("rev-open-friends") &&
-
-            $("rev-toggle-friends") &&
-
-            $("rev-ghost-info") &&
+            window.RevLiveFriends?.isReady() &&
 
             document.querySelector(".map-toolbar") &&
 
@@ -86,7 +77,7 @@
 
                     <span class="rev-compact-text">
 
-                        <strong>Friends · Demo</strong>
+                        <strong>Live Friends</strong>
 
                         <small id="rev-compact-friends-status">
                             Loading
@@ -104,7 +95,7 @@
                         aria-label="Toggle friend markers"
                         aria-pressed="true">
 
-                    <i data-lucide="eye"></i>
+                        <i data-lucide="map-pin"></i>
 
                 </button>
 
@@ -143,45 +134,6 @@
                         aria-label="Crowd density settings">
 
                     <i data-lucide="sliders-horizontal"></i>
-
-                </button>
-
-            </div>
-
-            <!-- GHOST MODE -->
-
-            <div class="rev-compact-group"
-                 id="rev-compact-ghost">
-
-                <button type="button"
-                        class="rev-compact-main"
-                        id="rev-compact-toggle-ghost"
-                        aria-label="Ghost Mode"
-                        role="switch"
-                        aria-checked="true">
-
-                    <i data-lucide="ghost"></i>
-
-                    <span class="rev-compact-text">
-
-                        <strong>Ghost</strong>
-
-                        <small id="rev-compact-ghost-status">
-                            ON
-                        </small>
-
-                    </span>
-
-                    <span class="rev-compact-dot"></span>
-
-                </button>
-
-                <button type="button"
-                        class="rev-compact-side"
-                        id="rev-compact-ghost-info"
-                        aria-label="About Ghost Mode">
-
-                    <i data-lucide="info"></i>
 
                 </button>
 
@@ -343,8 +295,7 @@
 
     function friendsVisible() {
 
-        return $("rev-toggle-friends")
-            ?.getAttribute("aria-pressed") === "true";
+        return window.RevLiveFriends?.isSharing?.() === true;
     }
 
     function setText(id, value) {
@@ -379,9 +330,7 @@
 
         const visible = friendsVisible();
 
-        const activeCount = Number(
-            $("rev-active-count")?.textContent || 0
-        );
+        const activeCount = window.RevLiveFriends?.getLocationCount?.() || 0;
 
         $("rev-compact-friends").classList.toggle(
             "is-active",
@@ -393,30 +342,13 @@
             "rev-compact-friends-status",
 
             visible
-                ? `${activeCount} active`
+                ? `${activeCount} sharing`
                 : "Hidden"
 
         );
 
-        const toggle =
-            $("rev-compact-toggle-friends");
-
-        toggle.setAttribute(
-            "aria-pressed",
-            String(visible)
-        );
-
-        toggle.setAttribute(
-            "aria-label",
-            visible
-                ? "Hide friend markers"
-                : "Show friend markers"
-        );
-
-        setIcon(
-            toggle,
-            visible ? "eye" : "eye-off"
-        );
+        $("rev-compact-toggle-friends").setAttribute("aria-pressed", String(visible));
+        setIcon($("rev-compact-toggle-friends"), visible ? "map-pin" : "map-pin-off");
     }
 
     function syncCrowd() {
@@ -482,34 +414,6 @@
         );
     }
 
-    function syncGhost() {
-
-        const enabled =
-            window.RevGhost.isEnabled();
-
-        $("rev-compact-ghost").classList.toggle(
-            "is-active",
-            enabled
-        );
-
-        $("rev-compact-toggle-ghost").setAttribute(
-            "aria-checked",
-            String(enabled)
-        );
-
-        setText(
-            "rev-compact-ghost-status",
-            enabled ? "ON" : "OFF"
-        );
-
-        $("rev-compact-toggle-ghost").title =
-            enabled
-
-                ? "Ghost Mode enabled"
-
-                : "Location sharing allowed";
-    }
-
     function sync() {
 
         if (!initialized) return;
@@ -518,7 +422,6 @@
 
         syncCrowd();
 
-        syncGhost();
     }
 
     /* =====================================
@@ -574,7 +477,7 @@
             "click",
             () => {
 
-                $("rev-open-friends").click();
+                window.RevLiveFriends.openPanel();
 
                 sync();
             }
@@ -586,9 +489,7 @@
             "click",
             () => {
 
-                window.RevFriends.setVisibility(
-                    !friendsVisible()
-                );
+                window.RevLiveFriends.toggleVisibility();
 
                 sync();
             }
@@ -651,30 +552,6 @@
                     "rev-compact-opacity-value",
                     `${opacity}%`
                 );
-            }
-        );
-
-        // Ghost Mode.
-
-        $("rev-compact-toggle-ghost").addEventListener(
-            "click",
-            () => {
-
-                window.RevGhost.setGhostMode(
-                    !window.RevGhost.isEnabled()
-                );
-
-                sync();
-            }
-        );
-
-        // Open existing Ghost Mode information.
-
-        $("rev-compact-ghost-info").addEventListener(
-            "click",
-            () => {
-
-                $("rev-ghost-info").click();
             }
         );
 

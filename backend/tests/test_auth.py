@@ -31,6 +31,7 @@ from app.models import ParticipantProfile
 from app.models.user import utc_now_naive
 from app.services.auth_service import create_admin_account
 from app.services.notification_service import process_due_notifications
+from app.services.live_location_service import LiveLocationService, LOCATION_TTL_SECONDS
 from app.websockets.manager import WebSocketManager, manager
 
 TEST_SECRET = "unit-test-only-secret-key-with-at-least-32-characters"
@@ -1094,6 +1095,56 @@ def test_websocket_manager_sends_only_to_requested_user() -> None:
     asyncio.run(scenario())
     assert first_socket.events == []
     assert second_socket.events == [{"type": "friends.request_received"}]
+
+
+def test_live_location_service_requires_opt_in_throttles_and_expires() -> None:
+    service = LiveLocationService()
+    user_id = uuid4()
+
+    async def scenario() -> None:
+        assert await service.update(user_id, 10, 20, 5) is None
+        await service.start(user_id)
+        first = await service.update(user_id, 10, 20, 5)
+        assert first and first["latitude"] == 10 and "_updated_at" not in first
+        assert await service.update(user_id, 11, 21, 5) is None
+        async with service._lock:
+            service._locations[user_id]["_updated_at"] -= timedelta(seconds=LOCATION_TTL_SECONDS + 1)
+        assert await service.snapshot({user_id}) == []
+        assert await service.remove(user_id) is False
+
+    asyncio.run(scenario())
+
+
+def test_live_gps_websocket_routes_only_to_accepted_friend_and_stops_immediately(auth_client) -> None:
+    client, sessions = auth_client
+    sender = add_user(sessions, email="gps-sender@example.com")
+    friend = add_user(sessions, email="gps-friend@example.com")
+    stranger = add_user(sessions, email="gps-stranger@example.com")
+    with sessions() as db:
+        db.add_all([ParticipantProfile(user_id=u.id, username=name, full_name=name.title())
+                    for u, name in [(sender, "gpssender"), (friend, "gpsfriend"), (stranger, "gpsstranger")]])
+        db.commit()
+    tokens = {u.id: login(client, "/api/v1/auth/login", u.email, USER_PASSWORD)["access_token"]
+              for u in (sender, friend, stranger)}
+    headers = {uid: {"Authorization": f"Bearer {token}"} for uid, token in tokens.items()}
+    request = client.post(f"/api/v1/friends/requests/{friend.id}", headers=headers[sender.id]).json()["data"]
+    assert client.post(f"/api/v1/friends/requests/{request['id']}/accept", headers=headers[friend.id]).status_code == 200
+    ticket_b = client.post("/api/v1/friends/ws-ticket", headers=headers[friend.id]).json()["ticket"]
+    ticket_a = client.post("/api/v1/friends/ws-ticket", headers=headers[sender.id]).json()["ticket"]
+    with client.websocket_connect(f"/api/v1/friends/ws?ticket={ticket_b}") as ws_b:
+        with client.websocket_connect(f"/api/v1/friends/ws?ticket={ticket_a}") as ws_a:
+            ws_b.send_json({"type": "friends.locations.request"})
+            assert ws_b.receive_json()["data"]["items"] == []
+            ws_a.send_json({"type": "location.share.start"})
+            assert ws_a.receive_json()["data"]["sharing"] is True
+            ws_a.send_json({"type": "location.update", "latitude": 45, "longitude": 25, "accuracy": 8})
+            assert ws_b.receive_json()["type"] == "friend.location.update"
+            ws_a.receive_json()
+            assert client.get("/api/v1/friends/locations", headers=headers[stranger.id]).json()["data"]["items"] == []
+            ws_a.send_json({"type": "location.share.stop"})
+            assert ws_b.receive_json()["type"] == "friend.location.offline"
+            ws_a.receive_json()
+            assert client.get("/api/v1/friends/locations", headers=headers[friend.id]).json()["data"]["items"] == []
 
 
 def test_targeted_announcement_popup_read_stats_and_deactivation(auth_client, monkeypatch) -> None:

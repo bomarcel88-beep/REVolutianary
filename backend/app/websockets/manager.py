@@ -26,6 +26,10 @@ class WebSocketManager:
             if not connections:
                 self._connections.pop(user_id, None)
 
+    async def has_connections(self, user_id: UUID) -> bool:
+        async with self._lock:
+            return bool(self._connections.get(user_id))
+
     async def send_user(self, user_id: UUID, event: dict) -> None:
         async with self._lock:
             sockets = tuple(self._connections.get(user_id, ()))
