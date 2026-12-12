@@ -1,0 +1,81 @@
+
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="theme-color" content="#08050f">
+
+    <title>REVOLUTION — Festival Experience</title>
+
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+
+    <link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@400;500;600;700&family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+
+    <link rel="stylesheet" href="style.css">
+
+    <script src="https://unpkg.com/lucide@0.468.0/dist/umd/lucide.min.js" defer></script>
+</head>
+
+<body>
+
+    <div class="ambient-background" aria-hidden="true">
+        <div class="ambient-glow glow-top"></div>
+        <div class="ambient-glow glow-left"></div>
+        <div class="ambient-glow glow-right"></div>
+        <div class="ambient-grid"></div>
+    </div>
+
+    <header class="header">
+
+        <nav class="navbar" aria-label="Main navigation">
+
+            <a href="./index.html" class="brand">
+
+                <div class="brand-icon">
+                    <i data-lucide="audio-lines"></i>
+                </div>
+
+                <span class="brand-name">
+                    REV<span>O</span>LUTION<span class="brand-dot">.</span>
+                </span>
+
+            </a>
+
+            <div class="nav-actions">
+
+                <a href="auth/login.html" class="login-button">
+                    Log in
+                </a>
+
+                <a href="auth/register.html" class="register-button">
+
+                    Register
+
+                    <i data-lucide="arrow-up-right"></i>
+
+                </a>
+
+            </div>
+
+        </nav>
+
+    </header>
+
+    <main id="main-content">
+
+        <!-- Future festival content -->
+
+    </main>
+
+    <script>
+        document.addEventListener("DOMContentLoaded", () => {
+            if (window.lucide) {
+                lucide.createIcons();
+            }
+        });
+    </script>
+
+</body>
+</html>
