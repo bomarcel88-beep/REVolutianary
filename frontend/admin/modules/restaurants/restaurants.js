@@ -5,7 +5,7 @@ const Restaurants = (() => {
 
     const STORAGE_KEY = "revolution_restaurant_menus_v1";
 
-    let menus = loadMenus();
+    let menus = [];
 
     let initialized = false;
     let activeFilter = "all";
@@ -66,92 +66,88 @@ const Restaurants = (() => {
 
     }
 
-    function formatPrice(price) {
+    function formatPrice(price, currency = "RON") {
 
         return new Intl.NumberFormat("ro-RO", {
             style: "currency",
-            currency: "RON"
+            currency
         }).format(price);
 
     }
 
     // =====================================
-    // LOCAL STORAGE
+    // MYSQL API
     // =====================================
 
     function loadMenus() {
-
-        try {
-
-            const raw = localStorage.getItem(STORAGE_KEY);
-
-            if (!raw) return [];
-
-            const data = JSON.parse(raw);
-
-            if (!Array.isArray(data)) return [];
-
-            return data.filter(menu =>
-
-                menu &&
-                typeof menu.locationId === "string" &&
-                Array.isArray(menu.products) &&
-                menu.products.length > 0 &&
-
-                menu.products.every(product =>
-
-                    product &&
-                    typeof product.id === "string" &&
-                    typeof product.name === "string" &&
-                    product.name.trim().length > 0 &&
-                    typeof product.description === "string" &&
-                    Number.isFinite(product.price) &&
-                    product.price >= 0 &&
-                    typeof product.available === "boolean"
-
-                )
-
-            );
-
-        } catch (error) {
-
-            console.error("Could not load menus:", error);
-
-            return [];
-
-        }
-
+        return menus.map(menu => ({ ...menu, products: menu.products.map(product => ({ ...product })) }));
     }
 
-    function commitMenus(nextMenus) {
+    async function loadApiMenus() {
+        const locations = getLocations();
+        const results = await Promise.all(locations.filter(location => location.restaurant_id).map(async location => {
+            const first = await window.HackstageAPI.get(`/api/v1/restaurants/${location.restaurant_id}/menu`, { limit: 100, page: 1 });
+            const pages = await Promise.all(Array.from({ length: Math.max(0, (first?.total_pages || 1) - 1) }, (_, index) =>
+                window.HackstageAPI.get(`/api/v1/restaurants/${location.restaurant_id}/menu`, { limit: 100, page: index + 2 })
+            ));
+            const rows = [first, ...pages].flatMap(result => result?.items || []);
+            return {
+                locationId: location.id,
+                restaurantId: location.restaurant_id,
+                enabled: location.menu_enabled === true,
+                products: rows.map(row => ({
+                    id: String(row.id), name: row.name, description: row.description || "",
+                    price: Number(row.price), available: row.is_available,
+                    currency: row.currency || "RON", imageUrl: row.image_url || "", category: row.category || ""
+                }))
+            };
+        }));
+        menus = results;
+        window.dispatchEvent(new CustomEvent("festival:menus-changed", { detail: getMenus() }));
+        return menus;
+    }
 
+    async function commitMenus(nextMenus) {
         try {
-
-            localStorage.setItem(
-                STORAGE_KEY,
-                JSON.stringify(nextMenus)
-            );
-
-            menus = nextMenus;
-
-            window.dispatchEvent(
-                new CustomEvent("festival:menus-changed", {
-                    detail: getMenus()
-                })
-            );
-
+            const before = new Map(menus.map(menu => [menu.locationId, menu]));
+            const after = new Map(nextMenus.map(menu => [menu.locationId, menu]));
+            const locations = new Map(getLocations().map(location => [location.id, location]));
+            const savedMenus = new Map(menus.map(menu => [menu.locationId, menu]));
+            for (const locationId of new Set([...before.keys(), ...after.keys()])) {
+                const oldMenu = before.get(locationId);
+                const nextMenu = after.get(locationId);
+                if (JSON.stringify(oldMenu) === JSON.stringify(nextMenu)) continue;
+                const location = locations.get(locationId);
+                const restaurantId = location?.restaurant_id || oldMenu?.restaurantId || nextMenu?.restaurantId;
+                if (!restaurantId) throw new Error("This location has no restaurant record in the backend.");
+                const items = (nextMenu?.products || []).map(product => ({
+                    ...(product.id && !product.id.startsWith("new-") ? { id: product.id } : {}),
+                    name: product.name,
+                    description: product.description || null,
+                    price: product.price,
+                    currency: product.currency || "RON",
+                    image_url: product.imageUrl || null,
+                    category: product.category || null,
+                    is_available: product.available !== false
+                }));
+                const result = await window.HackstageAPI.put(`/api/v1/restaurants/${restaurantId}/menu`, { items });
+                savedMenus.set(locationId, {
+                    locationId, restaurantId, enabled: result.menu_enabled === true,
+                    products: (result.items || []).map(row => ({
+                        id: String(row.id), name: row.name, description: row.description || "",
+                        price: Number(row.price), available: row.is_available,
+                        currency: row.currency || "RON", imageUrl: row.image_url || "", category: row.category || ""
+                    }))
+                });
+            }
+            menus = [...savedMenus.values()];
+            window.dispatchEvent(new CustomEvent("festival:menus-changed", { detail: getMenus() }));
             return true;
-
         } catch (error) {
-
             console.error("Could not save menus:", error);
-
-            notify("Could not save menus. Storage is unavailable.");
-
+            notify(`Could not save menu: ${error.message}`);
             return false;
-
         }
-
     }
 
     // =====================================
@@ -164,20 +160,13 @@ const Restaurants = (() => {
             return [];
         }
 
-        return FestivalMap.getLocations().filter(location =>
-
-            location.category === "restaurant" ||
-            location.category === "bar"
-
-        );
+        return FestivalMap.getLocations().filter(location => location.category === "restaurant");
 
     }
 
     function getMenu(locationId) {
 
-        return menus.find(
-            menu => menu.locationId === locationId
-        ) || null;
+        return menus.find(menu => menu.locationId === locationId && menu.enabled) || null;
 
     }
 
@@ -188,7 +177,7 @@ const Restaurants = (() => {
         );
 
         return menus
-            .filter(menu => validIds.has(menu.locationId))
+            .filter(menu => menu.enabled && validIds.has(menu.locationId))
             .map(menu => ({
                 ...menu,
                 products: menu.products.map(product => ({
@@ -224,7 +213,7 @@ const Restaurants = (() => {
                 <div class="restaurant-stat">
                     <i data-lucide="utensils"></i>
                     <strong id="restaurant-total-count">0</strong>
-                    <span>Restaurants & Bars</span>
+                    <span>Restaurants</span>
                 </div>
 
                 <div class="restaurant-stat">
@@ -256,8 +245,8 @@ const Restaurants = (() => {
                     <input
                         type="search"
                         id="restaurant-search"
-                        aria-label="Search restaurants or bars"
-                        placeholder="Search restaurants or bars..."
+                        aria-label="Search restaurants"
+                        placeholder="Search restaurants..."
                     >
 
                 </div>
@@ -287,13 +276,6 @@ const Restaurants = (() => {
                         data-restaurant-filter="restaurant"
                         aria-pressed="false">
                     Restaurants
-                </button>
-
-                <button type="button"
-                        class="restaurant-filter"
-                        data-restaurant-filter="bar"
-                        aria-pressed="false">
-                    Bars
                 </button>
 
                 <button type="button"
@@ -545,11 +527,6 @@ const Restaurants = (() => {
             ) return false;
 
             if (
-                activeFilter === "bar" &&
-                location.category !== "bar"
-            ) return false;
-
-            if (
                 activeFilter === "configured" &&
                 !menu
             ) return false;
@@ -585,15 +562,8 @@ const Restaurants = (() => {
 
         const menu = getMenu(location.id);
 
-        const isBar = location.category === "bar";
-
-        const categoryLabel = isBar
-            ? "Bar"
-            : "Restaurant";
-
-        const categoryIcon = isBar
-            ? "wine"
-            : "utensils";
+        const categoryLabel = "Restaurant";
+        const categoryIcon = "utensils";
 
         const products = menu?.products || [];
 
@@ -610,7 +580,7 @@ const Restaurants = (() => {
                     </span>
 
                     <strong>
-                        ${formatPrice(product.price)}
+                        ${formatPrice(product.price, product.currency || "RON")}
                     </strong>
 
                 </div>
@@ -632,7 +602,7 @@ const Restaurants = (() => {
                 <div class="restaurant-card-header">
 
                     <div class="restaurant-icon
-                        ${isBar ? "bar" : ""}">
+                        ">
 
                         <i data-lucide="${categoryIcon}"></i>
 
@@ -783,7 +753,7 @@ const Restaurants = (() => {
                 <h3>
 
                     ${noLocations
-                        ? "No restaurants or bars yet"
+                        ? "No restaurants yet"
                         : "No matching locations"}
 
                 </h3>
@@ -791,7 +761,7 @@ const Restaurants = (() => {
                 <p>
 
                     ${noLocations
-                        ? "Add a restaurant or bar to the Festival Map before creating a menu."
+                        ? "Add a restaurant to the Festival Map before creating a menu."
                         : "Try another search or change your filters."}
 
                 </p>
@@ -863,15 +833,15 @@ const Restaurants = (() => {
 
         const locations = getLocations();
 
-        // CASE 1: NO RESTAURANTS OR BARS
+        // CASE 1: NO RESTAURANTS
 
         if (!locations.length) {
 
             showInfo(
 
-                "No restaurants or bars",
+                "No restaurants",
 
-                "There are no restaurants or bars on the Festival Map. Add at least one location before creating a menu.",
+                "There are no restaurant locations on the Festival Map. Add one before creating a menu.",
 
                 {
                     label: "Open Festival Map",
@@ -907,7 +877,7 @@ const Restaurants = (() => {
 
                 "All menus are configured",
 
-                "Every restaurant and bar already has a menu. Use Edit menu on an existing location to update its products, prices or details."
+                "Every restaurant already has a menu. Use Edit menu to update products, prices or details."
 
             );
 
@@ -933,11 +903,10 @@ const Restaurants = (() => {
             item => item.id === locationId
         );
 
-        const existingMenu = editing
-            ? getMenu(locationId)
-            : null;
+        const existingMenu = menus.find(menu => menu.locationId === locationId) || null;
+        const activeMenu = getMenu(locationId);
 
-        if (editing && (!location || !existingMenu)) {
+        if (editing && (!location || !activeMenu)) {
 
             notify("This menu is no longer available.");
 
@@ -970,7 +939,7 @@ const Restaurants = (() => {
         const placeholder = document.createElement("option");
 
         placeholder.value = "";
-        placeholder.textContent = "Select restaurant or bar";
+        placeholder.textContent = "Select restaurant";
         placeholder.disabled = true;
 
         select.appendChild(placeholder);
@@ -981,9 +950,7 @@ const Restaurants = (() => {
 
             option.value = item.id;
 
-            option.textContent = `${item.name} — ${
-                item.category === "bar" ? "Bar" : "Restaurant"
-            }`;
+            option.textContent = `${item.name} — Restaurant`;
 
             select.appendChild(option);
 
@@ -1027,7 +994,7 @@ const Restaurants = (() => {
 
         row.className = "restaurant-product-editor";
 
-        row.dataset.productId = product?.id || generateId();
+        row.dataset.productId = product?.id || `new-${generateId()}`;
 
         const fieldId = generateId();
 
@@ -1071,7 +1038,7 @@ const Restaurants = (() => {
                 <div class="restaurant-field">
 
                     <label for="product-price-${fieldId}">
-                        Price (RON)
+                        Price
                     </label>
 
                     <input
@@ -1086,6 +1053,23 @@ const Restaurants = (() => {
                         required
                     >
 
+                </div>
+
+                <div class="restaurant-field">
+                    <label for="product-currency-${fieldId}">Currency</label>
+                    <select id="product-currency-${fieldId}" class="product-currency">
+                        <option value="RON">RON</option><option value="EUR">EUR</option><option value="USD">USD</option>
+                    </select>
+                </div>
+
+                <div class="restaurant-field">
+                    <label for="product-category-${fieldId}">Category</label>
+                    <input type="text" id="product-category-${fieldId}" class="product-category" maxlength="80" placeholder="Food, drink, dessert">
+                </div>
+
+                <div class="restaurant-field full-width">
+                    <label for="product-image-${fieldId}">Image URL</label>
+                    <input type="url" id="product-image-${fieldId}" class="product-image-url" maxlength="2048" placeholder="https://…">
                 </div>
 
                 <div class="restaurant-field full-width">
@@ -1124,6 +1108,10 @@ const Restaurants = (() => {
 
         row.querySelector(".product-price").value =
             product?.price ?? "";
+
+        row.querySelector(".product-currency").value = product?.currency || "RON";
+        row.querySelector(".product-category").value = product?.category || "";
+        row.querySelector(".product-image-url").value = product?.imageUrl || "";
 
         row.querySelector(".product-description").value =
             product?.description || "";
@@ -1197,13 +1185,11 @@ const Restaurants = (() => {
     // SAVE MENU
     // =====================================
 
-    function saveMenu(event) {
+    async function saveMenu(event) {
 
         event.preventDefault();
 
         clearError();
-
-        // Reload storage before saving.
 
         menus = loadMenus();
 
@@ -1217,16 +1203,17 @@ const Restaurants = (() => {
         if (!location) {
 
             showError(
-                "Select a valid restaurant or bar from the Festival Map."
+                "Select a restaurant from the Festival Map."
             );
 
             return;
 
         }
 
-        const existingMenu = getMenu(locationId);
+        const existingMenu = menus.find(menu => menu.locationId === locationId) || null;
+        const activeMenu = getMenu(locationId);
 
-        if (!editingLocationId && existingMenu) {
+        if (!editingLocationId && activeMenu) {
 
             showError(
                 "This location already has a menu. Close the editor and use Edit menu."
@@ -1236,7 +1223,7 @@ const Restaurants = (() => {
 
         }
 
-        if (editingLocationId && !existingMenu) {
+        if (editingLocationId && !activeMenu) {
 
             showError(
                 "This menu was removed. Close the editor and create a new menu."
@@ -1283,6 +1270,9 @@ const Restaurants = (() => {
             const available = row.querySelector(
                 ".product-available"
             ).checked;
+            const currency = row.querySelector(".product-currency").value;
+            const category = row.querySelector(".product-category").value.trim();
+            const imageUrl = row.querySelector(".product-image-url").value.trim();
 
             if (!name || name.length > 100) {
 
@@ -1305,6 +1295,11 @@ const Restaurants = (() => {
 
             }
 
+            if (imageUrl && !/^https:\/\//i.test(imageUrl)) {
+                showError("Product images must use a secure HTTPS URL.");
+                return;
+            }
+
             products.push({
 
                 id: row.dataset.productId,
@@ -1315,7 +1310,10 @@ const Restaurants = (() => {
 
                 description,
 
-                available
+                available,
+                currency,
+                category,
+                imageUrl
 
             });
 
@@ -1324,6 +1322,10 @@ const Restaurants = (() => {
         const menu = {
 
             locationId,
+
+            restaurantId: location.restaurant_id,
+
+            enabled: true,
 
             products,
 
@@ -1343,7 +1345,7 @@ const Restaurants = (() => {
 
         ];
 
-        if (!commitMenus(nextMenus)) {
+        if (!await commitMenus(nextMenus)) {
 
             showError(
                 "The menu could not be saved. Please try again."
@@ -1395,15 +1397,17 @@ const Restaurants = (() => {
 
                 label: "Delete menu",
 
-                callback: () => {
+                callback: async () => {
 
                     menus = loadMenus();
 
-                    const nextMenus = menus.filter(
-                        menu => menu.locationId !== locationId
-                    );
+                    const current = menus.find(menu => menu.locationId === locationId);
+                    if (!current) return;
+                    const nextMenus = menus.map(menu => menu.locationId === locationId
+                        ? { ...menu, enabled: false, products: [] }
+                        : menu);
 
-                    if (!commitMenus(nextMenus)) return;
+                    if (!await commitMenus(nextMenus)) return;
 
                     activity(
                         `Menu deleted for ${location.name}.`
@@ -1455,9 +1459,10 @@ const Restaurants = (() => {
     // MAP SYNCHRONIZATION
     // =====================================
 
-    function syncLocations() {
+    async function syncLocations() {
 
-        menus = loadMenus();
+        try { await loadApiMenus(); }
+        catch (error) { notify(`Could not refresh restaurant menus: ${error.message}`); }
 
         // Menus belonging to removed or recategorized
         // locations are excluded from the visible list.
@@ -1619,7 +1624,7 @@ const Restaurants = (() => {
     // PUBLIC MODULE API
     // =====================================
 
-    function init() {
+    async function init() {
 
         if (!initialized) {
 
@@ -1631,11 +1636,16 @@ const Restaurants = (() => {
 
         }
 
-        menus = loadMenus();
-
         section.hidden = false;
-
-        render();
+        try {
+            await FestivalMap.refreshLocations();
+            await loadApiMenus();
+            render();
+        } catch (error) {
+            menus = [];
+            render();
+            notify(`Could not load restaurants and menus: ${error.message}`);
+        }
 
     }
 

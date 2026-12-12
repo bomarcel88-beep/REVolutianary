@@ -36,6 +36,7 @@ class Settings(BaseSettings):
     access_token_expire_minutes: int = 30
     refresh_token_expire_days: int = 7
     login_rate_limit_per_minute: int = 5
+    upload_dir: Path = BACKEND_DIR / "uploads"
 
     @model_validator(mode="after")
     def require_production_jwt_secret(self) -> "Settings":

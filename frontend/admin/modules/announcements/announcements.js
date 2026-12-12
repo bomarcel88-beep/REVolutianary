@@ -26,7 +26,7 @@ const Announcements = (() => {
         expired: "Expired"
     };
 
-    let announcements = loadAnnouncements();
+    let announcements = [];
 
     let section = null;
     let modal = null;
@@ -215,92 +215,53 @@ const Announcements = (() => {
     }
 
     function loadAnnouncements() {
-
-        try {
-
-            const saved = JSON.parse(
-                localStorage.getItem(STORAGE_KEY) || "[]"
-            );
-
-            if (!Array.isArray(saved)) {
-                return [];
-            }
-
-            return saved.filter(item =>
-
-                item &&
-                typeof item.id === "string" &&
-                typeof item.title === "string" &&
-                typeof item.message === "string" &&
-                Object.hasOwn(TYPES, item.type) &&
-                Object.hasOwn(PRIORITIES, item.priority) &&
-                ["published", "scheduled", "draft", "archived"]
-                    .includes(item.status) &&
-                validTimestamp(item.createdAt) &&
-                validTimestamp(item.updatedAt) &&
-                (
-                    item.publishAt === null ||
-                    validTimestamp(item.publishAt)
-                ) &&
-                (
-                    item.expiresAt === null ||
-                    validTimestamp(item.expiresAt)
-                ) &&
-                (
-                    !["published", "scheduled"].includes(item.status) ||
-                    validTimestamp(item.publishAt)
-                )
-
-            );
-
-        } catch (error) {
-
-            console.error(
-                "Could not load announcements.",
-                error
-            );
-
-            return [];
-
-        }
-
+        return announcements.map(item => ({ ...item }));
     }
 
-    function commitAnnouncements(next) {
+    function fromApiAnnouncement(row) {
+        const status = String(row.status || "DRAFT").toLowerCase();
+        const priority = ({ LOW: "normal", NORMAL: "normal", HIGH: "important", URGENT: "urgent" })[row.priority] || "normal";
+        const extra = row.extra_data || row;
+        return {
+            ...row,
+            id: String(row.id),
+            type: extra.module_type === "popup" ? "popup" : "notification",
+            priority,
+            status,
+            publishAt: row.publish_at ? Date.parse(row.publish_at) : null,
+            expiresAt: row.expires_at ? Date.parse(row.expires_at) : null,
+            createdAt: Date.parse(row.created_at || "") || Date.now(),
+            updatedAt: Date.parse(row.updated_at || "") || Date.now()
+        };
+    }
 
+    async function commitAnnouncements(next) {
         try {
-
-            localStorage.setItem(
-                STORAGE_KEY,
-                JSON.stringify(next)
-            );
-
-            announcements = next;
-
-            window.dispatchEvent(
-                new CustomEvent(
-                    "festival:announcements-changed",
-                    {
-                        detail: getAnnouncements()
-                    }
-                )
-            );
-
+            announcements = await window.HackstageAPI.syncCollection({
+                current: announcements,
+                next,
+                createPath: "/api/v1/admin/notifications",
+                updatePath: item => `/api/v1/admin/notifications/${item.id}`,
+                deletePath: item => `/api/v1/admin/notifications/${item.id}`,
+                toPayload: item => ({
+                    title: item.title,
+                    message: item.message,
+                    type: "GENERAL",
+                    priority: ({ normal: "NORMAL", important: "HIGH", urgent: "URGENT" })[item.priority] || "NORMAL",
+                    status: ({ published: "PUBLISHED", scheduled: "SCHEDULED", draft: "DRAFT", archived: "ARCHIVED" })[item.status] || "DRAFT",
+                    publish_at: item.publishAt ? new Date(item.publishAt).toISOString() : null,
+                    expires_at: item.expiresAt ? new Date(item.expiresAt).toISOString() : null,
+                    module_type: item.type
+                }),
+                fromResponse: response => fromApiAnnouncement(response)
+            });
+            window.dispatchEvent(new CustomEvent("festival:announcements-changed", { detail: getAnnouncements() }));
             return true;
-
         } catch (error) {
-
-            console.error(
-                "Could not save announcements.",
-                error
-            );
-
-            notify("Could not save announcements.");
-
+            console.error("Could not save announcements.", error);
+            notify(`Could not save announcement: ${error.message}`);
             return false;
-
         }
-
     }
 
     // =====================================
@@ -1616,7 +1577,7 @@ const Announcements = (() => {
     // SAVE ANNOUNCEMENT
     // =====================================
 
-    function saveAnnouncement(event) {
+    async function saveAnnouncement(event) {
 
         event.preventDefault();
 
@@ -1798,7 +1759,7 @@ const Announcements = (() => {
 
         ];
 
-        if (!commitAnnouncements(next)) {
+        if (!await commitAnnouncements(next)) {
 
             showError(
                 "The announcement could not be saved."
@@ -1973,7 +1934,7 @@ const Announcements = (() => {
     // UNPUBLISH
     // =====================================
 
-    function archiveAnnouncement(id) {
+    async function archiveAnnouncement(id) {
 
         announcements = loadAnnouncements();
 
@@ -2010,7 +1971,7 @@ const Announcements = (() => {
 
         );
 
-        if (!commitAnnouncements(next)) return;
+        if (!await commitAnnouncements(next)) return;
 
         renderAll();
 
@@ -2026,7 +1987,7 @@ const Announcements = (() => {
     // DELETE
     // =====================================
 
-    function deleteAnnouncement(id) {
+    async function deleteAnnouncement(id) {
 
         announcements = loadAnnouncements();
 
@@ -2048,7 +2009,7 @@ const Announcements = (() => {
             announcement => announcement.id !== id
         );
 
-        if (!commitAnnouncements(next)) return;
+        if (!await commitAnnouncements(next)) return;
 
         renderAll();
 
@@ -2296,30 +2257,16 @@ const Announcements = (() => {
     // STORAGE SYNCHRONIZATION
     // =====================================
 
-    window.addEventListener("storage", event => {
-
-        if (
-            event.key !== STORAGE_KEY &&
-            event.key !== null
-        ) {
-            return;
-        }
-
-        announcements = loadAnnouncements();
-
-        if (section && !section.hidden) {
-            renderAll();
-        }
-
+    window.addEventListener("festival:announcements-changed", () => {
+        if (section && !section.hidden) renderAll();
         refreshStatuses();
-
     });
 
     // =====================================
     // INITIALIZATION
     // =====================================
 
-    function init() {
+    async function init() {
 
         if (!section) {
 
@@ -2331,11 +2278,13 @@ const Announcements = (() => {
 
         }
 
-        announcements = loadAnnouncements();
-
-        section.hidden = false;
-
-        renderAll();
+        try {
+            announcements = (await window.HackstageAPI.getAll("/api/v1/admin/notifications")).map(fromApiAnnouncement);
+            section.hidden = false;
+            renderAll();
+        } catch (error) {
+            showModuleError("Announcements", "the notifications API", error);
+        }
 
     }
 

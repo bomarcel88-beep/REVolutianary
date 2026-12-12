@@ -1,6 +1,6 @@
 # HACKSTAGE Backend
 
-Fundația API-ului HACKSTAGE este construită cu FastAPI și SQLAlchemy 2.0. MySQL 8.0+ este baza de date vizată, accesată sincron prin PyMySQL. Endpoint-urile health nu depind de baza de date; aplicația poate porni când MySQL este oprit.
+Backend-ul HACKSTAGE folosește FastAPI și SQLAlchemy 2.0 cu MySQL 8.0+ prin PyMySQL. Endpoint-urile health nu depind de baza de date; rutele de date necesită MySQL.
 
 ## Tehnologii
 
@@ -10,6 +10,7 @@ Fundația API-ului HACKSTAGE este construită cu FastAPI și SQLAlchemy 2.0. MyS
 - Pydantic v2 și Pydantic Settings
 - PyJWT, `pwdlib[argon2]` pentru JWT și Argon2id
 - Alembic pentru migrații
+- `tzdata` pentru timezone-uri IANA pe Windows și în medii fără bază de zone
 - Pytest, HTTPX și FastAPI TestClient
 
 ## Structură
@@ -61,7 +62,7 @@ Setează `DATABASE_URL` în `.env`, folosind driverul PyMySQL și charset-ul UTF
 DATABASE_URL=mysql+pymysql://root:password@localhost:3306/hackstage?charset=utf8mb4
 ```
 
-Înlocuiește utilizatorul și parola demonstrative cu propriile credențiale locale. Codul nu verifică MySQL la pornirea API-ului și nu creează automat tabele. Tabelele viitoare vor folosi InnoDB și UTF8MB4 prin opțiunile bazei declarative și toate schimbările de schemă vor fi gestionate prin Alembic.
+Înlocuiește utilizatorul și parola demonstrative cu propriile credențiale locale. Codul nu creează automat tabele. Modelele folosesc InnoDB și UTF8MB4; toate schimbările de schemă sunt gestionate prin Alembic.
 
 ## Pornirea API-ului
 
@@ -77,6 +78,16 @@ Endpoint-uri disponibile:
 
 - `GET http://127.0.0.1:8000/health`
 - `GET http://127.0.0.1:8000/api/v1/health`
+- Autentificare USER/ADMIN și sesiuni refresh.
+- Locații, markere tipizate, restaurante și meniuri cu prețuri DECIMAL.
+- Artiști, festivaluri, scene, lineup, program și liste de favorite.
+- Cereri de prietenie, relații canonice, căutare participant și evenimente WebSocket prin ticket temporar.
+- Anunțuri, profiluri participante cu vizibilitate și avatar validat, și badge-uri.
+- Feed social, moderare, setări, statistici și activitate dashboard.
+
+Contractul, toate rutele și permisiunile sunt documentate în [docs/api.md](../docs/api.md). OpenAPI este disponibil la `/openapi.json` în development.
+
+Avatarurile acceptă imagini JPEG, PNG sau WebP de cel mult 5 MB. Fișierele sunt decodate și re-encodate în procesul API, apoi stocate în `UPLOAD_DIR/avatars` (implicit `backend/uploads/avatars`); baza de date păstrează doar URL-ul avatarului. Configurează un director persistent, fără permisiune de execuție pentru fișiere, în deployment.
 
 ## Teste
 
@@ -100,7 +111,9 @@ alembic upgrade head
 alembic downgrade -1
 ```
 
-`alembic current`, `upgrade` și `downgrade` au nevoie de un server MySQL accesibil. Migrația `20261212_01` creează tabelele `users` și `refresh_sessions`. Verifică manual orice migrație autogenerată înainte de aplicare.
+`alembic current`, `upgrade` și `downgrade` au nevoie de un server MySQL accesibil. Migrațiile `20261212_01`–`20261212_10` creează autentificarea, locațiile/restaurantele/meniurile, marker-ele, artiștii, festivalurile și programul, anunțurile, profilurile participante, badge-urile, feed-ul social, setările și activitatea admin, prieteniile și lineup-ul asociat festivalurilor. Migrarea `20261212_10` seed-uiește festivalul implicit și leagă de el scenele și performances deja existente. Migrațiile sunt aditive; verifică ținta și revizia curentă înainte de aplicarea pe o bază existentă. Verifică manual SQL-ul înainte de aplicare.
+
+Migrarea lineup generează SQL MySQL offline și a fost verificată cu upgrade/downgrade pe SQLite temporar. Nu a fost aplicată pe `hackstage`; serverul este la revizia `20261212_07`, iar schemele de test HACKSTAGE nu sunt configurate.
 
 ## Autentificare și utilizatori
 
@@ -138,4 +151,6 @@ Rutele de autentificare sunt disponibile la `/api/v1/auth/login`, `/api/v1/auth/
 
 Logout revocă sesiunea refresh transmisă și răspunde cu HTTP 204. JWT-urile de access deja emise nu sunt revocate imediat și rămân valabile până la expirarea lor; fiecare request verifică totuși că utilizatorul este activ și citește rolul din MySQL. Limitarea login permite cinci încercări per IP în fiecare minut, în procesul API curent. Este locală procesului; pentru mai mulți workeri sau instanțe, configurează o limită comună la reverse proxy ori adaugă un mecanism comun înainte de scalare. Folosește HTTPS în producție și configurează tratarea proxy-urilor de încredere la nivelul deployment-ului.
 
-Testele de autentificare folosesc o bază SQLite temporară și nu ating baza MySQL de development. Migrația este verificată prin generarea SQL-ului MySQL offline în Alembic; aplicarea ei necesită o bază MySQL accesibilă.
+Testele API folosesc o bază SQLite temporară și nu ating baza MySQL de development. Migrația profilului `20261212_09` generează SQL MySQL offline; aplicarea și verificarea persistenței pe o schemă temporară necesită permisiuni CREATE/USE pentru scheme noi, care lipsesc din contul configurat.
+
+Verificări MySQL de integrare (12 decembrie 2026): MySQL 8.0.46 a fost testat pe scheme temporare separate, cu migrații până la `20261212_08`. Verificările au inclus autentificare, roluri, CRUD, prietenii, ticket WebSocket de unică folosință și tranzacții. Schemele și conturile de test au fost eliminate; baza `hackstage` nu a fost modificată cu date de test.

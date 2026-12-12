@@ -1,758 +1,277 @@
-\# FESTIVAL PLATFORM — API CONTRACT v1.0
+# HACKSTAGE API Contract v1
 
+**Status:** Implemented endpoints are listed below. Routes marked as future are not currently exposed.
+**Base path:** `/api/v1`
+**Transport:** JSON over HTTP
+**Database:** MySQL 8.0+, InnoDB, UTF8MB4
+**ORM/migrations:** SQLAlchemy 2.0 and Alembic
 
+Frontend and backend use this document as the integration contract. IDs are UUIDs serialized as strings. Database-specific representations never appear in JSON.
 
-\*\*Status:\*\* Baseline  
+## Authentication and response format
 
-\*\*Version:\*\* 1.0  
+`POST /auth/login` accepts `{ "email": "…", "password": "…" }` and may authenticate either `USER` or `ADMIN`. `POST /admin/auth/login` is also available for the admin portal and rejects USER accounts. Login responses contain `access_token`, `refresh_token`, `token_type`, `expires_in`, and a `user` object with `id`, `email`, and `role`. The frontend keeps the refresh token in `sessionStorage` and the access token in memory; no token is placed in a URL.
 
-\*\*API Prefix:\*\* `/api/v1`  
+| Method | Path | Access |
+|---|---|---|
+| POST | `/auth/login` | Public; returns the account role |
+| GET | `/auth/me` | USER |
+| POST | `/auth/refresh` | USER refresh token |
+| POST | `/auth/logout` | USER refresh token; HTTP 204 |
+| POST | `/admin/auth/login` | Public; ADMIN only |
+| GET | `/admin/auth/me` | ADMIN |
+| POST | `/admin/auth/refresh` | ADMIN refresh token |
+| POST | `/admin/auth/logout` | ADMIN refresh token; HTTP 204 |
 
-\*\*Protocol:\*\* HTTPS / REST  
+Logout revokes the refresh session. An already issued access JWT remains valid until its short expiry, while each request checks the account is active and loads its current role from MySQL. There is no public registration endpoint.
 
-\*\*Format:\*\* JSON  
+Most successful responses use `{ "success": true, "data": ..., "meta": {} }`. A paginated `data` value contains `items`, `total`, `page`, `limit`, and `total_pages`. Authentication responses are top-level token objects. HTTP 204 responses have no body. Errors use `{ "success": false, "error": { "code": ..., "message": ..., "details": [...] } }`.
 
-\*\*Authentication:\*\* JWT / Secure Sessions  
+List endpoints accept `page` (minimum 1) and `limit` (maximum 100). Results have stable ordering. Dates sent to the API must include a UTC offset; dates are normalized to UTC for storage and returned with an explicit UTC offset.
 
-\*\*Realtime:\*\* WebSocket  
+Health checks are unauthenticated and do not require MySQL:
 
-\*\*Documentation:\*\* OpenAPI 3.1  
+| Method | Path | Response |
+|---|---|---|
+| GET | `/health` | `{ "status": "ok", "application": "…" }` |
+| GET | `/api/v1/health` | `{ "status": "ok", "version": "1.0.0" }` |
 
-\*\*Database:\*\* MySQL 8.0+
+## Festival map and locations
 
-
-
-\---
-
-
-
-\# 1. PLATFORM ARCHITECTURE
-
-
-
-The platform consists of three integrated applications:
-
-
-
-1\. Administration Dashboard — private festival management.
-
-2\. Public Festival Website — public information and entertainment.
-
-3\. Participant Platform — participant accounts, profiles, preferences and interactive experiences.
-
-
-
-All applications communicate with one centralized backend and database.
-
-
-
-\# 2. AUTHENTICATION — `/auth`
-
-
-
-| Method | Endpoint | Description | Access |
-
+| Method | Path | Access | Behavior |
 |---|---|---|---|
+| GET | `/locations` | Authenticated | Lists locations; USER sees active rows, ADMIN may filter by `category`, `is_active`, and `search` |
+| GET | `/locations/{location_id}` | Authenticated | Location details |
+| POST | `/locations` | ADMIN | Creates a map location and its category-specific row in one transaction |
+| PATCH | `/locations/{location_id}` | ADMIN | Updates a location and synchronizes its category row |
+| DELETE | `/locations/{location_id}` | ADMIN | Soft-deactivates the location; linked content is retained |
 
+Categories: `STAGE`, `RESTAURANT`, `BAR`, `TOILET`, `MEDICAL`, `ENTRANCE`, `PARKING`, `INFO_POINT`, `OTHER`. Location fields are `name`, `description`, `category`, `latitude`, `longitude`, `icon`, `icon_color`, `is_active`, and optional `metadata`. Coordinates are decimal degrees; latitude is limited to ±85 and longitude to ±180.
 
-| POST | `/auth/login` | Login | Public |
+## Restaurants and menus
 
-| POST | `/auth/logout` | Revoke refresh session | USER refresh token |
+| Method | Path | Access | Behavior |
+|---|---|---|---|
+| GET | `/restaurants` | Authenticated | USER sees active restaurants; ADMIN sees all and may filter/search |
+| GET | `/restaurants/{restaurant_id}` | Authenticated | Restaurant details, including linked `location_id` |
+| POST | `/restaurants` | ADMIN | Creates the restaurant and its map location together |
+| PATCH | `/restaurants/{restaurant_id}` | ADMIN | Updates restaurant details/location and `menu_enabled` |
+| DELETE | `/restaurants/{restaurant_id}` | ADMIN | Soft-deactivates restaurant and map location |
+| GET | `/restaurants/{restaurant_id}/menu` | Authenticated | USER sees available products only; ADMIN sees all product availability states |
+| POST | `/restaurants/{restaurant_id}/menu` | ADMIN | Adds one menu item |
+| PUT | `/restaurants/{restaurant_id}/menu` | ADMIN | Atomically replaces a restaurant menu; omitted existing items become unavailable |
+| PATCH | `/menu-items/{item_id}` | ADMIN | Updates one menu item |
+| DELETE | `/menu-items/{item_id}` | ADMIN | Marks one menu item unavailable |
 
-| POST | `/auth/refresh` | Rotate refresh token | USER refresh token |
-
-| POST | `/auth/forgot-password` | Request password reset | Public |
-
-| POST | `/auth/reset-password` | Reset password | Public |
-
-| GET | `/auth/me` | Current authenticated USER | USER |
-
-| PATCH | `/auth/me/password` | Change password | Authenticated |
-
-| GET | `/auth/sessions` | List active sessions | Authenticated |
-
-| DELETE | `/auth/sessions/{sessionId}` | Revoke session | Authenticated |
-| POST | `/admin/auth/login` | Admin login | Public |
-| POST | `/admin/auth/logout` | Revoke admin refresh session | Admin refresh token |
-| POST | `/admin/auth/refresh` | Rotate admin refresh token | Admin refresh token |
-| GET | `/admin/auth/me` | Current administrator | Admin |
-
-Public registration is not available. Accounts are provisioned through controlled internal workflows.
-
-
-
-
-### Authentication endpoint payloads
-
-`POST /auth/login` and `POST /admin/auth/login` accept `email` and `password`. They return the token fields at the top level, as specified by the authentication flow in this implementation:
+`Restaurant` responses include `id`, `location_id`, map fields, `restaurant_description`, `image_url`, `price_range`, `opening_hours`, and `menu_enabled`. Menu item fields are `id`, `restaurant_id`, `name`, `description`, `price`, `currency`, `image_url`, `category`, and `is_available`. Example for atomic replacement:
 
 ```json
 {
-  "access_token": "jwt-access-token",
-  "refresh_token": "opaque-refresh-token",
-  "token_type": "bearer",
-  "expires_in": 1800,
-  "user": {
-    "id": "uuid",
-    "email": "user@example.com",
-    "role": "USER"
-
-  }
+  "items": [
+    {
+      "id": "existing-item-uuid-or-omit-for-new-item",
+      "name": "Lentil bowl",
+      "description": "Served warm",
+      "price": "18.25",
+      "currency": "RON",
+      "image_url": "https://example.test/lentil-bowl.jpg",
+      "category": "Main course",
+      "is_available": true
+    }
+  ]
 }
 ```
 
-The `role` value is `USER` for the user portal and `ADMIN` for the administrator portal. The `user` object never contains a password hash. `POST /auth/refresh` and `POST /admin/auth/refresh` accept `{ "refresh_token": "opaque-refresh-token" }` and return the same token response shape after rotation. `POST /auth/logout` and `POST /admin/auth/logout` accept that refresh-token request body and return HTTP 204. Logout revokes the refresh session; an already issued access JWT remains valid until its short expiry. `GET /auth/me` returns the authenticated USER object and `GET /admin/auth/me` returns the authenticated ADMIN object. Authentication errors use generic messages; roles and active status are checked against the database.
-
-These token and current-user bodies are explicit authentication response shapes; other API operations continue to use the standard response envelope below.
-
-\# 3. PARTICIPANTS — `/participants`
-
-
-
-| Method | Endpoint | Description | Access |
-
-|---|---|---|---|
-
-| GET | `/participants/me` | Get own profile | Participant |
-
-| PATCH | `/participants/me` | Update own profile | Participant |
-
-| DELETE | `/participants/me` | Delete account | Participant |
-
-| GET | `/participants` | List participants | Admin |
-
-| GET | `/participants/{participantId}` | Get participant | Admin |
-
-| GET | `/participants/{participantId}/public-profile` | Public profile | Public |
-
-| PATCH | `/participants/me/preferences` | Update preferences | Participant |
-
-| GET | `/participants/me/activity` | Activity history | Participant |
-
-| GET | `/participants/me/achievements` | Achievements | Participant |
-
-| GET | `/participants/me/favorites` | Favorite items | Participant |
-
-| PATCH | `/admin/participants/{participantId}/status` | Change account status | Admin |
-
-
-
-\# 4. ARTISTS — `/artists`
-
-
-
-| Method | Endpoint | Description | Access |
-
-|---|---|---|---|
-
-| GET | `/artists` | List artists | Public |
-
-| GET | `/artists/{artistId}` | Artist details | Public |
-
-| POST | `/admin/artists` | Create artist | Artist Manager |
-
-| PATCH | `/admin/artists/{artistId}` | Update artist | Artist Manager |
-
-| DELETE | `/admin/artists/{artistId}` | Archive artist | Admin |
-
-| POST | `/artists/{artistId}/favorite` | Favorite artist | Participant |
-
-| DELETE | `/artists/{artistId}/favorite` | Remove favorite | Participant |
-
-| GET | `/participants/me/favorite-artists` | List favorite artists | Participant |
-
-
-
-\# 5. FESTIVALS — `/festivals`
-
-
-
-| Method | Endpoint | Description | Access |
-
-|---|---|---|---|
-
-| GET | `/festivals` | List festivals | Public |
-
-| GET | `/festivals/{festivalId}` | Festival details | Public |
-
-| POST | `/admin/festivals` | Create festival | Admin |
-
-| PATCH | `/admin/festivals/{festivalId}` | Update festival | Admin |
-
-| POST | `/admin/festivals/{festivalId}/publish` | Publish festival | Admin |
-
-| POST | `/admin/festivals/{festivalId}/archive` | Archive festival | Admin |
-
-
-
-\# 6. STAGES — `/stages`
-
-
-
-| Method | Endpoint | Description | Access |
-
-|---|---|---|---|
-
-| GET | `/stages` | List stages | Public |
-
-| GET | `/stages/{stageId}` | Stage details | Public |
-
-| POST | `/admin/stages` | Create stage | Admin / Editor |
-
-| PATCH | `/admin/stages/{stageId}` | Update stage | Admin / Editor |
-
-| DELETE | `/admin/stages/{stageId}` | Archive stage | Admin |
-
-
-
-\# 7. SCHEDULE — `/schedule`
-
-
-
-| Method | Endpoint | Description | Access |
-
-|---|---|---|---|
-
-| GET | `/schedule` | Published schedule | Public |
-
-| GET | `/schedule/days` | Festival days | Public |
-
-| GET | `/schedule/stages` | Schedule stages | Public |
-
-| GET | `/schedule/events/{eventId}` | Event details | Public |
-
-| POST | `/admin/schedule/events` | Create event | Admin / Editor |
-
-| PATCH | `/admin/schedule/events/{eventId}` | Update event | Admin / Editor |
-
-| DELETE | `/admin/schedule/events/{eventId}` | Delete event | Admin |
-
-| POST | `/admin/schedule/events/{eventId}/publish` | Publish event | Admin / Editor |
-
-| POST | `/admin/schedule/events/{eventId}/unpublish` | Unpublish event | Admin / Editor |
-
-| GET | `/participants/me/schedule` | Personal schedule | Participant |
-
-| POST | `/participants/me/schedule/{eventId}` | Add event to schedule | Participant |
-
-| DELETE | `/participants/me/schedule/{eventId}` | Remove event | Participant |
-
-
-
-\# 8. MAPS — `/maps`
-
-
-
-| Method | Endpoint | Description | Access |
-
-|---|---|---|---|
-
-| GET | `/maps` | Published maps | Public |
-
-| GET | `/maps/{mapId}` | Map details | Public |
-
-| GET | `/maps/{mapId}/layers` | Map layers | Public |
-
-| GET | `/maps/{mapId}/points` | Map points | Public |
-
-| POST | `/admin/maps` | Create map | Map Manager |
-
-| PATCH | `/admin/maps/{mapId}` | Update map | Map Manager |
-
-| DELETE | `/admin/maps/{mapId}` | Archive map | Admin |
-
-| POST | `/admin/maps/{mapId}/layers` | Create layer | Map Manager |
-
-| PATCH | `/admin/maps/layers/{layerId}` | Update layer | Map Manager |
-
-| DELETE | `/admin/maps/layers/{layerId}` | Delete layer | Map Manager |
-
-| POST | `/admin/maps/{mapId}/points` | Create point | Map Manager |
-
-| PATCH | `/admin/maps/points/{pointId}` | Update point | Map Manager |
-
-| DELETE | `/admin/maps/points/{pointId}` | Delete point | Map Manager |
-
-| POST | `/admin/maps/{mapId}/publish` | Publish map | Admin / Map Manager |
-
-
-
-Map geometry format: GeoJSON.
-
-
-
-Supported map elements:
-
-
-
-\- Main Stage
-
-\- Secondary Stages
-
-\- Bars
-
-\- Food Court
-
-\- Toilets
-
-\- Water Stations
-
-\- Medical Points
-
-\- Security Points
-
-\- Camping
-
-\- Parking
-
-\- Entrances
-
-\- Exits
-
-\- Custom Locations
-
-\- Restricted Areas
-
-
-
-\# 9. NOTIFICATIONS — `/notifications`
-
-
-
-| Method | Endpoint | Description | Access |
-
-|---|---|---|---|
-
-| GET | `/notifications` | Public notifications | Public |
-
-| GET | `/notifications/{notificationId}` | Notification details | Public |
-
-| GET | `/notifications/me` | Personal notifications | Participant |
-
-| PATCH | `/notifications/{notificationId}/read` | Mark as read | Participant |
-
-| POST | `/admin/notifications` | Create notification | Admin / Editor |
-
-| PATCH | `/admin/notifications/{notificationId}` | Update notification | Admin / Editor |
-
-| POST | `/admin/notifications/{notificationId}/publish` | Publish notification | Admin / Editor |
-
-| POST | `/admin/notifications/{notificationId}/schedule` | Schedule publication | Admin / Editor |
-
-| DELETE | `/admin/notifications/{notificationId}` | Archive notification | Admin |
-
-
-
-Notification types:
-
-
-
-\- GENERAL
-
-\- SCHEDULE\_CHANGE
-
-\- ARTIST\_UPDATE
-
-\- LOCATION\_CHANGE
-
-\- IMPORTANT\_ALERT
-
-\- PERSONAL
-
-\- ENTERTAINMENT
-
-
-
-\# 10. ENTERTAINMENT — `/entertainment`
-
-
-
-| Method | Endpoint | Description | Access |
-
-|---|---|---|---|
-
-| GET | `/entertainment/feed` | Entertainment feed | Public |
-
-| GET | `/entertainment/activities` | List activities | Public |
-
-| GET | `/entertainment/activities/{activityId}` | Activity details | Public |
-
-| POST | `/entertainment/activities/{activityId}/participate` | Join activity | Participant |
-
-| GET | `/entertainment/leaderboard` | Leaderboard | Public |
-
-| GET | `/entertainment/me` | Personal entertainment data | Participant |
-
-| POST | `/entertainment/me/check-ins` | Submit check-in | Participant |
-
-| GET | `/entertainment/me/achievements` | Personal achievements | Participant |
-
-| POST | `/admin/entertainment/activities` | Create activity | Admin / Editor |
-
-| PATCH | `/admin/entertainment/activities/{activityId}` | Update activity | Admin / Editor |
-
-| POST | `/admin/entertainment/activities/{activityId}/publish` | Publish activity | Admin / Editor |
-
-| DELETE | `/admin/entertainment/activities/{activityId}` | Archive activity | Admin |
-
-| POST | `/admin/entertainment/achievements` | Create achievement | Admin |
-
-| PATCH | `/admin/entertainment/achievements/{achievementId}` | Update achievement | Admin |
-
-| GET | `/admin/entertainment/participation` | Participation statistics | Admin |
-
-
-
-Entertainment features:
-
-
-
-\- Quizzes
-
-\- Polls
-
-\- Challenges
-
-\- Check-ins
-
-\- Games
-
-\- Achievements
-
-\- Badges
-
-\- Leaderboards
-
-\- Interactive Experiences
-
-
-
-\# 11. SOCIAL — `/social`
-
-
-
-| Method | Endpoint | Description | Access |
-
-|---|---|---|---|
-
-| GET | `/social/feed` | Community feed | Public / Participant |
-
-| POST | `/social/posts` | Create post | Participant |
-
-| GET | `/social/posts/{postId}` | Post details | Public / Participant |
-
-| DELETE | `/social/posts/{postId}` | Delete own post | Owner / Moderator |
-
-| POST | `/social/posts/{postId}/like` | Like post | Participant |
-
-| DELETE | `/social/posts/{postId}/like` | Unlike post | Participant |
-
-| POST | `/social/users/{participantId}/follow` | Follow participant | Participant |
-
-| DELETE | `/social/users/{participantId}/follow` | Unfollow participant | Participant |
-
-| POST | `/social/reports` | Report content | Participant |
-
-| GET | `/admin/social/reports` | Review reports | Moderator |
-
-| PATCH | `/admin/social/reports/{reportId}` | Resolve report | Moderator |
-
-| POST | `/admin/social/posts/{postId}/moderate` | Moderate post | Moderator |
-
-
-
-\# 12. MEDIA — `/media`
-
-
-
-| Method | Endpoint | Description | Access |
-
-|---|---|---|---|
-
-| POST | `/media/uploads` | Create upload request | Authenticated |
-
-| POST | `/media/uploads/{uploadId}/complete` | Complete upload | Upload Owner |
-
-| GET | `/media/{mediaId}` | Media metadata | Public / Authorized |
-
-| DELETE | `/media/{mediaId}` | Delete media | Owner / Admin |
-
-| GET | `/admin/media` | Manage media | Admin / Editor |
-
-
-
-\# 13. CMS — `/content`
-
-
-
-| Method | Endpoint | Description | Access |
-
-|---|---|---|---|
-
-| GET | `/content/pages` | Published pages | Public |
-
-| GET | `/content/pages/{slug}` | Page details | Public |
-
-| GET | `/content/sections` | Website sections | Public |
-
-| POST | `/admin/content/pages` | Create page | Admin / Editor |
-
-| PATCH | `/admin/content/pages/{pageId}` | Update page | Admin / Editor |
-
-| DELETE | `/admin/content/pages/{pageId}` | Archive page | Admin |
-
-| POST | `/admin/content/pages/{pageId}/publish` | Publish page | Admin / Editor |
-
-| POST | `/admin/content/pages/{pageId}/unpublish` | Unpublish page | Admin / Editor |
-
-| POST | `/admin/content/sections` | Create section | Admin / Editor |
-
-| PATCH | `/admin/content/sections/{sectionId}` | Update section | Admin / Editor |
-
-
-
-\# 14. ADMINISTRATION — `/admin`
-
-
-
-| Method | Endpoint | Description | Access |
-
-|---|---|---|---|
-
-| GET | `/admin/dashboard` | Dashboard overview | Admin |
-
-| GET | `/admin/users` | Administrative users | Super Admin |
-
-| POST | `/admin/users` | Create admin user | Super Admin |
-
-| GET | `/admin/users/{userId}` | Admin user details | Super Admin |
-
-| PATCH | `/admin/users/{userId}` | Update admin user | Super Admin |
-
-| DELETE | `/admin/users/{userId}` | Disable admin user | Super Admin |
-
-| GET | `/admin/roles` | List roles | Super Admin |
-
-| POST | `/admin/roles` | Create role | Super Admin |
-
-| PATCH | `/admin/roles/{roleId}` | Update role | Super Admin |
-
-| GET | `/admin/permissions` | List permissions | Super Admin |
-
-| GET | `/admin/audit-logs` | Audit history | Super Admin |
-
-
-
-\# 15. ANALYTICS — `/analytics`
-
-
-
-| Method | Endpoint | Description | Access |
-
-|---|---|---|---|
-
-| GET | `/admin/analytics/overview` | Dashboard statistics | Admin |
-
-| GET | `/admin/analytics/participants` | Participant statistics | Admin |
-
-| GET | `/admin/analytics/website` | Website analytics | Admin |
-
-| GET | `/admin/analytics/entertainment` | Entertainment analytics | Admin |
-
-| GET | `/admin/analytics/notifications` | Notification analytics | Admin |
-
-| GET | `/admin/analytics/schedule` | Schedule analytics | Admin |
-
-| GET | `/admin/analytics/maps` | Map analytics | Admin |
-
-
-
-\# 16. REALTIME EVENTS — WEBSOCKET
-
-
-
-| Event | Description |
-
+Prices are represented as decimal strings and stored in MySQL `DECIMAL(10,2)`. Product image references must be HTTPS URLs. This API has no general media-upload endpoint. Map categories BAR and RESTAURANT are both supported as locations; restaurant/menu records currently attach only to RESTAURANT locations.
+
+## Artists, stages, and performances
+
+Festivals provide the IANA timezone and own their stages and performances. The migration adds one active `HACKSTAGE Festival` in `Europe/Bucharest` and associates existing stages and performances with it. Admins can add further festivals and activate one at a time.
+
+| Method | Path | Access |
+|---|---|---|
+| GET | `/festivals` | Public; active festivals, paginated |
+| GET | `/festivals/active` | Public; current active festival and timezone |
+| GET | `/festivals/{festival_id}` | Public; active festival details |
+| GET | `/admin/festivals` | ADMIN; all festivals, paginated |
+| POST | `/admin/festivals` | ADMIN; create inactive festival |
+| PATCH | `/admin/festivals/{festival_id}` | ADMIN; update name/timezone or activate/deactivate |
+| GET | `/artists` | Public; active artists |
+| GET | `/artists/{artist_id}` | Public; active artist details |
+| GET | `/admin/artists` | ADMIN; includes inactive artists |
+| POST | `/admin/artists` | ADMIN |
+| PATCH | `/admin/artists/{artist_id}` | ADMIN |
+| DELETE | `/admin/artists/{artist_id}` | ADMIN; archive/deactivate |
+| POST / DELETE | `/artists/{artist_id}/favorite` | USER; add/remove own favorite |
+| GET | `/participants/me/favorite-artists` | USER |
+| GET | `/stages` | Public; active stages |
+| GET | `/stages/{stage_id}` | Public; active stage details |
+| GET | `/admin/stages` | ADMIN; includes inactive stages |
+| POST | `/admin/stages` | ADMIN; optional `festival_id`, `is_main_stage` |
+| PATCH | `/admin/stages/{stage_id}` | ADMIN; may change `is_main_stage` |
+| DELETE | `/admin/stages/{stage_id}` | ADMIN; archive/deactivate |
+| GET | `/schedule` | Public; published lineup; optional festival-local `day`, `stage_id`, `artist_id`, and `festival_id` filters |
+| GET | `/schedule/days` | Public |
+| GET | `/schedule/stages` | Public |
+| GET | `/schedule/events/{event_id}` | Public; published performance |
+| GET | `/performances/current` | Public; current published performances for active festival; paginated |
+| GET | `/performances/upcoming` | Public; future published performances for active festival; paginated |
+| GET | `/main-stage` | Public; Main Stage, current/upcoming acts and UTC countdown timestamps |
+| GET | `/admin/schedule/events` | ADMIN; all statuses, optional `festival_id` filter |
+| POST | `/admin/schedule/events` | ADMIN; optional `festival_id` defaults to stage's festival |
+| PATCH | `/admin/schedule/events/{event_id}` | ADMIN |
+| DELETE | `/admin/schedule/events/{event_id}` | ADMIN; marks CANCELLED |
+| POST | `/admin/schedule/events/{event_id}/publish` | ADMIN |
+| POST | `/admin/schedule/events/{event_id}/unpublish` | ADMIN |
+| GET | `/participants/me/schedule` | USER |
+| POST / DELETE | `/participants/me/schedule/{event_id}` | USER; add/remove own schedule entry |
+
+Artist fields include `name`, `description`, `image_url`, `genre`, `social_links`, and `is_active`. The existing artist editor also sends a `photo` data URI in artist metadata; `image_url` remains the hosted image field. Stage rows extend their map location with `festival_id`, `capacity`, `facilities`, `stage_type`, and computed `is_main_stage`; stage active state comes from its map location. `Festival.main_stage_id` stores at most one Main Stage per festival. Stage removal remains a soft archive, preserving dependent performances; changing a referenced stage to a different location category is rejected with HTTP 409. Deactivating a Main Stage through either stage or generic location routes clears its festival pointer and emits `lineup.main_stage_changed`.
+
+Performance create requests retain `artist_id`, `stage_id`, `start_time`, `end_time`, `description`, and `status` (`DRAFT`, `PUBLISHED`, `CANCELLED`) and now accept optional `festival_id`. Omitting it uses the stage's festival. Responses include required `festival_id` and `festival_timezone`. Timestamp inputs must include an offset that matches the festival's IANA timezone at that date; values are stored as UTC `DATETIME` and returned as explicit UTC timestamps. The service rejects inactive artists/stages, cross-festival stage references, non-positive intervals, overlapping performances on a stage, and simultaneous performances by the same artist across festivals. Writes lock the festival row and the affected artist rows before checking conflicts and committing. Favorite artists continue using the existing unique `(user_id, artist_id)` relation; repeated additions are idempotent and users can only change their own rows.
+
+`GET /main-stage` returns `{ festival_id, festival_timezone, now_utc, stage, current, upcoming, seconds_until_next }`; `current` and `upcoming` include artist name/image, stage name, and start/end timestamps. The client can calculate a display countdown from the supplied UTC instants without relying on its own clock. `day` on `/schedule` is interpreted in the selected festival timezone.
+
+The authenticated Friends WebSocket (`POST /friends/ws-ticket`, then `/friends/ws?ticket=...`) also carries lineup events to connected USER accounts: `lineup.performance_created`, `lineup.performance_updated`, `lineup.performance_cancelled`, and `lineup.main_stage_changed`. Each event is `{ "type": "...", "data": { ... } }`. The persisted MySQL change commits before best-effort broadcast; one failed socket does not roll back a schedule update. Delivery is process-local, like the existing Friends connection manager.
+
+## Announcements
+
+| Method | Path | Access |
+|---|---|---|
+| GET | `/notifications` | Public; currently visible notices |
+| GET | `/notifications/me` | USER; includes `is_read` |
+| GET | `/notifications/{notification_id}` | Public; visible notice |
+| PATCH | `/notifications/{notification_id}/read` | USER; records own read receipt, HTTP 204 |
+| GET | `/admin/notifications` | ADMIN; all statuses |
+| POST | `/admin/notifications` | ADMIN |
+| PATCH | `/admin/notifications/{notification_id}` | ADMIN |
+| POST | `/admin/notifications/{notification_id}/publish` | ADMIN |
+| POST | `/admin/notifications/{notification_id}/schedule` | ADMIN; requires `publish_at` |
+| DELETE | `/admin/notifications/{notification_id}` | ADMIN; archives |
+
+Fields: `title`, `message`, `type` (`GENERAL`, `SCHEDULE`, `ARTIST`, `WEATHER`, `SAFETY`, `EMERGENCY`), `priority` (`LOW`, `NORMAL`, `HIGH`, `URGENT`), `status` (`DRAFT`, `SCHEDULED`, `PUBLISHED`, `ARCHIVED`), `publish_at`, and `expires_at`. Scheduled notices become visible at `publish_at`; expired or archived notices are hidden. Read receipts are unique per announcement and user. Real-time delivery is not implemented; clients use REST polling/refresh.
+
+## Participants and badges
+
+| Method | Path | Access |
+|---|---|---|
+| GET | `/participants/me` | USER; own profile; excludes email, role, password, and tokens |
+| PATCH | `/participants/me` | USER; own `username`, `full_name` or `display_name`, `bio`, and `preferences` |
+| PATCH | `/participants/me/preferences` | USER; own preferences |
+| PATCH | `/participants/me/visibility` | USER; update own `profile`, `bio`, and `avatar` visibility booleans |
+| POST | `/participants/me/avatar` | USER; multipart field `file`; JPEG, PNG, or WebP up to 5 MB; returns `avatar_url` |
+| GET | `/participants/{participant_id}/avatar/{generated_key}` | Public only while profile and avatar visibility are enabled; key must match the current avatar; otherwise 404 |
+| DELETE | `/participants/me` | USER; deactivates own account and revokes refresh sessions |
+| GET | `/participants` | ADMIN; paginated search by email/name/username, includes email |
+| GET | `/participants/{participant_id}` | ADMIN; participant detail |
+| GET | `/participants/{participant_id}/public-profile` | Public; ID, username, display name, and visibility-enabled bio/avatar; private profiles return 404 |
+| GET | `/participants/by-username/{username}` | Public; same visibility rules as public profile lookup by ID |
+| PATCH | `/admin/participants/{participant_id}` | ADMIN; profile, ticket type, and active/suspended status |
+| PATCH | `/admin/participants/{participant_id}/status` | ADMIN |
+| GET | `/participants/me/activity` | USER; own activity |
+| GET | `/participants/me/favorites` | USER |
+| GET | `/badges` | Public; active badges |
+| GET | `/admin/badges` | ADMIN; all badges |
+| POST | `/admin/badges` | ADMIN |
+| PATCH | `/admin/badges/{badge_id}` | ADMIN |
+| DELETE | `/admin/badges/{badge_id}` | ADMIN; deactivate |
+| POST | `/admin/badges/{badge_id}/award` | ADMIN; award to a USER account |
+| GET | `/admin/badges/{badge_id}/participants` | ADMIN |
+| GET | `/participants/me/achievements` | USER; own awarded badges with award timestamps |
+| GET | `/participants/me/favorite-artists` | USER; own active favorite artists |
+
+Profile JSON includes `username`, `full_name` (retained for compatibility), `display_name`, `bio`, `avatar_url`, `preferences`, `visibility`, `created_at`, and `updated_at`. `full_name` and `display_name` are kept synchronized when either is edited. Bio is limited to 500 characters. Default visibility is `{ "profile": true, "bio": true, "avatar": true }`; private profiles are concealed with HTTP 404. Email, role, password hashes, tokens, and live location are never included in public profile responses. USER requests containing role or ticket fields are rejected.
+
+Avatar files are checked by decoding their actual image content, limited to 5 MB and 4096 pixels per side, then re-encoded as JPEG, PNG, or WebP. The server generates an opaque filename and stores files under `UPLOAD_DIR/avatars` (default `backend/uploads/avatars`); database rows contain only the API URL. Unsupported or invalid images return HTTP 422, oversize uploads return HTTP 413, and filesystem failures return a server error without committing the avatar URL. The storage service is isolated for later object-storage replacement. Configure a persistent, non-executable upload directory for deployment.
+
+Ticket type is controlled by an administrator; participants cannot set their own ticket type. Badge awards are written by the backend, VIP requirements are checked server-side, and MySQL enforces one award per user/badge pair. Automatic progress evaluation for friends, likes, posts, or games is not implemented; manual awards are supported.
+
+## Friends
+
+All friend routes require an active `USER` JWT. Search matches username or display name and excludes the caller. A participant is returned with `id`, `username`, and `display_name`; private email is never included. Paginated responses use the common `items`, `total`, `page`, `limit`, `total_pages` envelope.
+
+| Method | Path | Access / behavior |
+|---|---|---|
+| GET | `/friends/search?q=...` | USER; search by username/display name, `q` length 2–80; paginated |
+| POST | `/friends/requests/{user_id}` | USER; send request; HTTP 201 |
+| GET | `/friends/requests/incoming` | USER; pending requests addressed to caller; paginated |
+| GET | `/friends/requests/outgoing` | USER; pending requests sent by caller; paginated |
+| POST | `/friends/requests/{request_id}/accept` | Recipient only; HTTP 200 |
+| POST | `/friends/requests/{request_id}/reject` | Recipient only; HTTP 200 |
+| DELETE | `/friends/requests/{request_id}` | Either request participant may cancel/withdraw; HTTP 204 |
+| GET | `/friends` | USER; accepted friends; paginated |
+| DELETE | `/friends/{user_id}` | Either friend may remove the relationship; HTTP 204 |
+| POST | `/friends/ws-ticket` | USER; returns `{ "ticket": "…", "expires_in": 60 }` |
+| WebSocket | `/friends/ws?ticket=...` | One-use ticket, expires after 60 seconds; ticket is not a long-lived JWT |
+
+Requests return `{ "id", "status", "requester_id", "recipient_id", "created_at", "updated_at", "participant" }`. The participant field is the other party's public participant projection. Errors use the common error envelope: `401` missing/invalid authentication, `403` wrong actor for an operation, `404` unavailable participant/request/friendship, `409` duplicate, inverse pending, already-friends, or no-longer-pending conflict, and `422` self-request/invalid input.
+
+MySQL stores one canonical record per unordered pair, protected by a UNIQUE constraint. Request/accept/reject/cancel/remove transitions are locked and committed transactionally. A rejected or cancelled row can be reused for a later request; the table represents current relationship state, not an immutable event history. Incoming/outgoing lists query persisted pending rows, so offline users can retrieve requests when they return.
+
+WebSocket events are JSON objects `{ "type": "friends.…", "data": { "request_id", "requester_id", "recipient_id", "status", "updated_at" } }`. Supported types are `friends.request_received`, `friends.request_accepted`, `friends.request_rejected`, `friends.request_cancelled`, and `friends.friend_removed`. Events are delivered only to the other participant involved in the transition. A user obtains a short-lived ticket over authenticated REST, then opens the socket; tickets are random, hashed in MySQL, single-use, and bound to an active USER. Clients may send `{ "type": "ping" }` and receive `{ "type": "pong" }`; other client messages close the socket. Relationship state is persisted; transient socket event delivery is not queued. The connection manager is in-memory and supports one backend process only. With multiple workers/instances, a shared broker will be needed.
+
+## Community feed
+
+| Method | Path | Access |
+|---|---|---|
+| GET | `/social/feed` | Public; published posts |
+| POST | `/social/posts` | USER; creates a PENDING post |
+| GET | `/social/posts/{post_id}` | Public; published post |
+| DELETE | `/social/posts/{post_id}` | Post owner or ADMIN; marks removed |
+| POST / DELETE | `/social/posts/{post_id}/like` | USER; like/unlike |
+| POST | `/social/reports` | USER; report a published post |
+| GET | `/admin/social/posts` | ADMIN; pending, published, and hidden posts |
+| POST | `/admin/social/posts/{post_id}/moderate?status=...` | ADMIN; status is PENDING, PUBLISHED, HIDDEN, or REMOVED |
+| GET | `/admin/social/reports` | ADMIN |
+| PATCH | `/admin/social/reports/{report_id}` | ADMIN |
+
+Posts contain text and an optional HTTPS `image_url`. Reports contain `post_id` and `reason`. There is no upload service or comments API; neither local browser storage nor base64 image data is the server-side source of truth.
+
+## Admin settings, dashboard, and activity
+
+| Method | Path | Access |
+|---|---|---|
+| GET | `/admin/settings` | ADMIN; stored settings by key |
+| PUT | `/admin/settings/{key}` | ADMIN; body `{ "value": { ... } }` |
+| GET | `/admin/dashboard` | ADMIN; database-computed participant, location, restaurant, artist, stage, announcement, and badge counts |
+| GET | `/admin/analytics/overview` | ADMIN; same current aggregate counts |
+| GET | `/admin/activity` | ADMIN; recent persisted activity |
+| POST | `/admin/activity` | ADMIN; records a dashboard activity message |
+
+The dashboard frontend stores festival settings under `festival_config` and Festival Wall settings under `feed_wall`. Activity entries are written to MySQL after the associated action succeeds.
+
+## MySQL implementation notes
+
+- MySQL 8.0+ is the official database; use `mysql+pymysql` and `charset=utf8mb4`.
+- Tables use InnoDB and UTF8MB4. Alembic is the only supported schema migration mechanism.
+- UUIDs use `BINARY(16)` internally and UUID strings in JSON.
+- Foreign keys and unique constraints enforce relationships and duplicate prevention. Frequently filtered and joined columns are indexed.
+- Prices use SQLAlchemy `Numeric` / MySQL `DECIMAL` and Python `Decimal`.
+- MySQL `DATETIME` has no timezone; the application normalizes datetimes to UTC and serializes them with an explicit offset.
+- Structured settings and metadata use MySQL `JSON`. Map coordinates use decimal numeric columns; no PostGIS, PostgreSQL arrays, JSONB, or PostgreSQL-specific SQL is required.
+- Paginated lists use bounded `LIMIT`/`OFFSET`; multi-row menu replacement is one database transaction.
+- Migrations `20261212_01` through `20261212_10` are additive. No migration should be applied to a database before reviewing its target and current Alembic revision.
+
+## Not implemented in this integration
+
+Public registration, password reset, live location, comments, reviews, games, map-layer management, and analytics beyond the overview counts are not exposed by the current backend. REST functionality above does not depend on these planned modules. No live-location or general-purpose event stream is claimed. Friends and lineup events share the existing authenticated Friends WebSocket.
+
+The following routes remain in the original v1 roadmap and are **not currently exposed**. They are listed to preserve the planned API surface; clients must not call them until they are implemented and added to the live OpenAPI document.
+
+| Planned area | Planned routes (not implemented) |
 |---|---|
-
-| `schedule.updated` | Schedule changed |
-
-| `map.updated` | Map changed |
-
-| `artist.updated` | Artist information changed |
-
-| `notification.published` | Notification published |
-
-| `entertainment.activity.created` | Activity published |
-
-| `participant.achievement.unlocked` | Achievement unlocked |
-
-
-
-All WebSocket connections must authenticate and authorize access to private channels.
-
-
-
-\# 17. STANDARD API RESPONSES
-
-
-
-Success:
-
-
-
-```json
-
-{
-
-&#x20; "success": true,
-
-&#x20; "data": {},
-
-&#x20; "meta": {
-
-&#x20;   "timestamp": "2026-12-12T10:00:00Z",
-
-&#x20;   "version": "1.0"
-
-&#x20; }
-
-}
-
-```
-
-
-
-Error:
-
-
-
-```json
-
-{
-
-&#x20; "success": false,
-
-&#x20; "error": {
-
-&#x20;   "code": "VALIDATION\_ERROR",
-
-&#x20;   "message": "Invalid request",
-
-&#x20;   "details": \[]
-
-&#x20; }
-
-}
-
-```
-
-
-
-\# 18. HTTP STATUS CODES
-
-
-
-| Status | Meaning |
-
-|---|---|
-
-| 200 | Success |
-
-| 201 | Created |
-
-| 204 | No Content |
-
-| 400 | Bad Request |
-
-| 401 | Unauthorized |
-
-| 403 | Forbidden |
-
-| 404 | Not Found |
-
-| 409 | Conflict |
-
-| 422 | Validation Error |
-
-| 429 | Rate Limit |
-
-| 500 | Internal Server Error |
-
-
-
-\# 19. GLOBAL ENGINEERING RULES
-
-
-
-1\. Every resource must use UUID identifiers.
-
-2\. All timestamps must be stored in UTC.
-
-3\. All write operations require server-side validation.
-
-4\. Administrative endpoints require role-based authorization.
-
-5\. Participants can only modify their own private information.
-
-6\. Public endpoints return published content only.
-
-7\. Content supports DRAFT, PUBLISHED and ARCHIVED states where applicable.
-
-8\. Important administrative actions must be logged.
-
-9\. API changes must update OpenAPI documentation.
-
-10\. Breaking changes require a new API version.
-
-11\. Pagination must use consistent `page` and `limit` parameters.
-
-12\. Sensitive operations must support idempotency where appropriate.
-
-13\. Personal data must comply with GDPR requirements.
-
-14\. Frontend applications must never access the database directly.
-
-15\. Secrets and credentials must never be exposed to frontend clients.
-
-
-
-\---
-
-
-
-## 20. DATABASE IMPLEMENTATION — MYSQL
-
-The API contract uses MySQL 8.0+ with SQLAlchemy 2.0, the PyMySQL driver, and Alembic for schema migrations. Use InnoDB for all tables and `utf8mb4` for database, table, and connection character sets. Configure the SQLAlchemy URL with `mysql+pymysql` and `charset=utf8mb4`.
-
-### MySQL-compatible data types and constraints
-
-- **UUID identifiers:** MySQL has no native UUID column type. Store resource identifiers as `BINARY(16)` with application-level UUID conversion, or use `CHAR(36)` when readability is preferred. Referencing and referenced foreign-key columns must use matching types and signedness.
-- **Relationships and foreign keys:** InnoDB supports foreign keys and transactions. Add indexes to foreign-key columns and frequently filtered columns. Use explicit `UNIQUE` constraints for values that must be unique; keep indexed string lengths within MySQL/InnoDB key limits.
-- **JSON and GeoJSON:** MySQL 8.0 provides a native `JSON` type. Store map geometry as GeoJSON JSON documents when only the contract's GeoJSON representation is needed. Use the native `JSON` type rather than database-specific binary JSON or array column types.
-- **Money:** Use `DECIMAL(p, s)` through SQLAlchemy `Numeric` and Python `Decimal`. Do not use floating-point types for prices.
-- **Timestamps:** MySQL `DATETIME` does not retain a timezone. Normalize values to UTC before storage and serialize API timestamps with an explicit UTC offset (such as `Z`). Do not rely on a database-native timezone-aware column type.
-- **Pagination:** Implement the existing `page` and `limit` parameters with bounded `LIMIT`/`OFFSET` queries and stable ordering. This does not change request or response fields.
-- **Indexes:** Add indexes for common filters, sort keys, foreign keys, and uniqueness rules through Alembic migrations. Review generated MySQL index lengths and migration DDL before applying it.
-- **Transactions:** Use SQLAlchemy 2.0 session transaction scopes for writes spanning multiple rows or tables. InnoDB provides transactional rollback; schema changes remain versioned in Alembic.
-
-The endpoint inventory and JSON contract above are database-independent. No vendor-specific SQL expression or column type is required by the documented endpoints. The UUID storage mapping and UTC handling described here are implementation details and do not change API representations.
-
-\# CONTRACT STATUS
-
-
-
-This document defines the baseline endpoint inventory for Festival Platform API v1.0.
-
-
-
-All modules must follow this contract.
-
-
-
-Detailed request schemas, response schemas, validation rules and permission matrices will be defined in the complete OpenAPI specification during implementation.
-
-
-
-\*\*No undocumented breaking API changes are permitted.\*\*
-
+| Authentication | `POST /auth/forgot-password`, `POST /auth/reset-password`, `PATCH /auth/me/password`, `GET /auth/sessions`, `DELETE /auth/sessions/{sessionId}` |
+| Festival maps and layers | `GET /maps`, `GET /maps/{mapId}`, `GET /maps/{mapId}/layers`, `GET /maps/{mapId}/points`, `POST /admin/maps`, `PATCH /admin/maps/{mapId}`, `DELETE /admin/maps/{mapId}`, `POST /admin/maps/{mapId}/layers`, `PATCH /admin/maps/layers/{layerId}`, `DELETE /admin/maps/layers/{layerId}`, `POST /admin/maps/{mapId}/points`, `PATCH /admin/maps/points/{pointId}`, `DELETE /admin/maps/points/{pointId}`, `POST /admin/maps/{mapId}/publish` |
+| Entertainment and games | `GET /entertainment/feed`, `GET /entertainment/activities`, `GET /entertainment/activities/{activityId}`, `POST /entertainment/activities/{activityId}/participate`, `GET /entertainment/leaderboard`, `GET /entertainment/me`, `POST /entertainment/me/check-ins`, `GET /entertainment/me/achievements`, `POST /admin/entertainment/activities`, `PATCH /admin/entertainment/activities/{activityId}`, `POST /admin/entertainment/activities/{activityId}/publish`, `DELETE /admin/entertainment/activities/{activityId}`, `POST /admin/entertainment/achievements`, `PATCH /admin/entertainment/achievements/{achievementId}`, `GET /admin/entertainment/participation` |
+| Social follows | `POST /social/users/{participantId}/follow`, `DELETE /social/users/{participantId}/follow` |
+| Media | `POST /media/uploads`, `POST /media/uploads/{uploadId}/complete`, `GET /media/{mediaId}`, `DELETE /media/{mediaId}`, `GET /admin/media` |
+| Content pages | `GET /content/pages`, `GET /content/pages/{slug}`, `GET /content/sections`, `POST /admin/content/pages`, `PATCH /admin/content/pages/{pageId}`, `DELETE /admin/content/pages/{pageId}`, `POST /admin/content/pages/{pageId}/publish`, `POST /admin/content/pages/{pageId}/unpublish`, `POST /admin/content/sections`, `PATCH /admin/content/sections/{sectionId}` |
+| Admin access management | `GET /admin/users`, `POST /admin/users`, `GET /admin/users/{userId}`, `PATCH /admin/users/{userId}`, `DELETE /admin/users/{userId}`, `GET /admin/roles`, `POST /admin/roles`, `PATCH /admin/roles/{roleId}`, `GET /admin/permissions`, `GET /admin/audit-logs` |
+| Detailed analytics | `GET /admin/analytics/participants`, `GET /admin/analytics/website`, `GET /admin/analytics/entertainment`, `GET /admin/analytics/notifications`, `GET /admin/analytics/schedule`, `GET /admin/analytics/maps` |
+
+## Verification status
+
+- **IMPLEMENTED:** routes marked as implemented above are present in the running FastAPI OpenAPI schema. This label does not by itself mean that every browser flow has been verified.
+- **TESTED:** on 12 December 2026, MySQL 8.0.46 had separate-schema integration verification through `20261212_08`; this lineup change was validated with SQLite API tests and offline MySQL DDL generation for upgrade/downgrade. `hackstage` remains at `20261212_07` and was not changed. The other existing test schemas belong to AutoFlow, so no live HACKSTAGE migration was applied.
+- **PARTIALLY TESTED:** browser checks covered invalid login and redirects from protected ADMIN/USER pages when logged out. Successful existing-account login and browser CRUD were not tested because valid account credentials were not available.
+- **NOT IMPLEMENTED:** the roadmap routes in the preceding table are not part of the running OpenAPI contract and must not be called by clients.

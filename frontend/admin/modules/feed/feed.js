@@ -3,11 +3,8 @@
 
 const Feed = (() => {
 
-    const STORAGE_KEY = "revolution_feed_posts_v1";
-    const WALL_KEY = "revolution_wall_settings_v1";
-
-    let posts = loadPosts();
-    let wallSettings = loadWallSettings();
+    let posts = [];
+    let wallSettings = { enabled: false, mode: "manual", limit: 10, interval: 5, selected_post_ids: [] };
 
     let section = null;
     let postModal = null;
@@ -58,8 +55,7 @@ const Feed = (() => {
     function validImage(value) {
 
         return typeof value === "string" &&
-            /^data:image\/(?:jpeg|png|webp);base64,[A-Za-z0-9+/=]+$/
-                .test(value);
+            (/^https:\/\//i.test(value) || /^data:image\/(?:jpeg|png|webp);base64,[A-Za-z0-9+/=]+$/.test(value));
 
     }
 
@@ -92,172 +88,65 @@ const Feed = (() => {
     }
 
     // =====================================
-    // STORAGE
+    // API data
     // =====================================
 
-    function loadPosts() {
+    function loadPosts() { return posts.map(post => ({ ...post })); }
+    function loadWallSettings() { return { ...wallSettings, selected_post_ids: [...(wallSettings.selected_post_ids || [])] }; }
 
-        try {
-
-            const saved = JSON.parse(
-                localStorage.getItem(STORAGE_KEY) || "[]"
-            );
-
-            if (!Array.isArray(saved)) {
-                return [];
-            }
-
-            return saved.filter(post =>
-
-                post &&
-                typeof post.id === "string" &&
-                typeof post.userId === "string" &&
-                typeof post.username === "string" &&
-                Number.isFinite(post.createdAt)
-
-            ).map(post => ({
-
-                ...post,
-
-                caption: typeof post.caption === "string"
-                    ? post.caption
-                    : "",
-
-                image: validImage(post.image)
-                    ? post.image
-                    : "",
-
-                likes: normalizeCount(post.likes),
-
-                comments: normalizeCount(post.comments),
-
-                status: [
-                    "published",
-                    "pending",
-                    "hidden"
-                ].includes(post.status)
-                    ? post.status
-                    : "pending",
-
-                onWall: post.onWall === true
-
-            }));
-
-        } catch (error) {
-
-            console.error("Could not load feed.", error);
-
-            return [];
-
-        }
-
-    }
-
-    function loadWallSettings() {
-
-        const defaults = {
-            enabled: false,
-            mode: "manual",
-            limit: 10,
-            interval: 5
+    function fromApiPost(row) {
+        const status = ({ PUBLISHED: "published", PENDING: "pending", HIDDEN: "hidden" })[row.status] || "hidden";
+        return {
+            ...row,
+            id: String(row.id),
+            userId: String(row.author_id),
+            username: row.author?.username || row.author?.full_name || "participant",
+            caption: row.content || "",
+            image: row.image_url || row.image || "",
+            likes: normalizeCount(row.likes_count),
+            status,
+            createdAt: Date.parse(row.created_at) || Date.now(),
+            updatedAt: Date.parse(row.updated_at) || Date.now(),
+            onWall: (wallSettings.selected_post_ids || []).includes(String(row.id)),
+            wallAddedAt: Date.parse(row.created_at) || Date.now()
         };
+    }
 
+    async function commitPosts(nextPosts) {
         try {
-
-            const saved = JSON.parse(
-                localStorage.getItem(WALL_KEY) || "{}"
-            );
-
-            if (!saved || typeof saved !== "object") {
-                return defaults;
+            const previous = new Map(posts.map(post => [String(post.id), post]));
+            const nextIds = new Set(nextPosts.map(post => String(post.id)));
+            for (const post of nextPosts) {
+                const old = previous.get(String(post.id));
+                if (!old || old.status === post.status) continue;
+                const status = ({ published: "PUBLISHED", pending: "PENDING", hidden: "HIDDEN" })[post.status];
+                await window.HackstageAPI.post(`/api/v1/admin/social/posts/${post.id}/moderate?status=${status}`, {});
             }
-
-            return {
-
-                enabled: saved.enabled === true,
-
-                mode: saved.mode === "automatic"
-                    ? "automatic"
-                    : "manual",
-
-                limit: [5, 10, 20].includes(saved.limit)
-                    ? saved.limit
-                    : 10,
-
-                interval: [3, 5, 10, 15].includes(saved.interval)
-                    ? saved.interval
-                    : 5
-
-            };
-
-        } catch {
-
-            return defaults;
-
-        }
-
-    }
-
-    function commitPosts(nextPosts) {
-
-        try {
-
-            localStorage.setItem(
-                STORAGE_KEY,
-                JSON.stringify(nextPosts)
-            );
-
+            for (const post of posts) {
+                if (!nextIds.has(String(post.id))) await window.HackstageAPI.post(`/api/v1/admin/social/posts/${post.id}/moderate?status=REMOVED`, {});
+            }
             posts = nextPosts;
-
-            window.dispatchEvent(
-                new CustomEvent("festival:feed-changed", {
-                    detail: getPosts()
-                })
-            );
-
+            window.dispatchEvent(new CustomEvent("festival:feed-changed", { detail: getPosts() }));
             return true;
-
         } catch (error) {
-
             console.error(error);
-
-            notify("Could not save feed changes.");
-
+            notify(`Could not save feed changes: ${error.message}`);
             return false;
-
         }
-
     }
 
-    function commitWallSettings(nextSettings) {
-
+    async function commitWallSettings(nextSettings) {
         try {
-
-            localStorage.setItem(
-                WALL_KEY,
-                JSON.stringify(nextSettings)
-            );
-
+            nextSettings.selected_post_ids = posts.filter(post => post.onWall).map(post => String(post.id));
+            await window.HackstageAPI.put("/api/v1/admin/settings/feed_wall", { value: nextSettings });
             wallSettings = nextSettings;
-
-            window.dispatchEvent(
-                new CustomEvent("festival:wall-changed", {
-                    detail: getWallSettings()
-                })
-            );
-
+            window.dispatchEvent(new CustomEvent("festival:wall-changed", { detail: getWallSettings() }));
             return true;
-
         } catch (error) {
-
             console.error(error);
-
-            notify("Could not save wall settings.");
-
+            notify(`Could not save wall settings: ${error.message}`);
             return false;
-
         }
-
     }
 
     function getPosts() {
@@ -937,11 +826,6 @@ const Feed = (() => {
                             ${post.likes}
                         </span>
 
-                        <span>
-                            <i data-lucide="message-circle"></i>
-                            ${post.comments}
-                        </span>
-
                     </div>
 
                     <div class="feed-card-actions">
@@ -1118,7 +1002,7 @@ const Feed = (() => {
     // MODERATION
     // =====================================
 
-    function updatePost(id, changes) {
+    async function updatePost(id, changes) {
 
         posts = loadPosts();
 
@@ -1148,9 +1032,15 @@ const Feed = (() => {
 
         );
 
-        if (!commitPosts(nextPosts)) {
+        const onlyWallChange = Object.keys(changes).every(key => key === "onWall" || key === "wallAddedAt");
+        if (onlyWallChange) {
+            const previousPosts = posts;
+            posts = nextPosts;
+            if (!await commitWallSettings(wallSettings)) { posts = previousPosts; return false; }
+        } else if (!await commitPosts(nextPosts)) {
             return false;
         }
+        if (!onlyWallChange && Object.hasOwn(changes, "onWall") && !await commitWallSettings(wallSettings)) return false;
 
         renderAll();
 
@@ -1158,7 +1048,7 @@ const Feed = (() => {
 
     }
 
-    function publishPost(id) {
+    async function publishPost(id) {
 
         posts = loadPosts();
 
@@ -1166,15 +1056,7 @@ const Feed = (() => {
 
         if (!post) return;
 
-        if (!validImage(post.image)) {
-
-            notify("This post has no valid photo.");
-
-            return;
-
-        }
-
-        if (!updatePost(id, {
+        if (!await updatePost(id, {
             status: "published"
         })) return;
 
@@ -1184,7 +1066,7 @@ const Feed = (() => {
 
     }
 
-    function hidePost(id) {
+    async function hidePost(id) {
 
         posts = loadPosts();
 
@@ -1198,7 +1080,7 @@ const Feed = (() => {
 
         if (!confirmed) return;
 
-        if (!updatePost(id, {
+        if (!await updatePost(id, {
             status: "hidden",
             onWall: false
         })) return;
@@ -1209,7 +1091,7 @@ const Feed = (() => {
 
     }
 
-    function deletePost(id) {
+    async function deletePost(id) {
 
         posts = loadPosts();
 
@@ -1230,7 +1112,7 @@ const Feed = (() => {
             item => item.id !== id
         );
 
-        if (!commitPosts(nextPosts)) return;
+        if (!await commitPosts(nextPosts)) return;
 
         renderAll();
 
@@ -1240,7 +1122,7 @@ const Feed = (() => {
 
     }
 
-    function togglePostWall(id) {
+    async function togglePostWall(id) {
 
         posts = loadPosts();
 
@@ -1271,7 +1153,7 @@ const Feed = (() => {
 
         const onWall = !post.onWall;
 
-        if (!updatePost(id, {
+        if (!await updatePost(id, {
 
             onWall,
 
@@ -1340,11 +1222,6 @@ const Feed = (() => {
                     ${post.likes} likes
                 </span>
 
-                <span>
-                    <i data-lucide="message-circle"></i>
-                    ${post.comments} comments
-                </span>
-
             </div>
 
         `;
@@ -1361,7 +1238,7 @@ const Feed = (() => {
     // WALL MANAGEMENT
     // =====================================
 
-    function changeWallSettings(changes) {
+    async function changeWallSettings(changes) {
 
         wallSettings = loadWallSettings();
 
@@ -1370,7 +1247,7 @@ const Feed = (() => {
             ...changes
         };
 
-        if (!commitWallSettings(nextSettings)) {
+        if (!await commitWallSettings(nextSettings)) {
 
             renderWallSettings();
 
@@ -1392,7 +1269,7 @@ const Feed = (() => {
 
     }
 
-    function toggleWall() {
+    async function toggleWall() {
 
         posts = loadPosts();
 
@@ -1408,7 +1285,7 @@ const Feed = (() => {
 
         }
 
-        if (!changeWallSettings({ enabled })) return;
+        if (!await changeWallSettings({ enabled })) return;
 
         const message = enabled
 
@@ -1781,39 +1658,32 @@ const Feed = (() => {
     // SYNCHRONIZATION
     // =====================================
 
-    function syncFeed() {
-
-        posts = loadPosts();
-
-        wallSettings = loadWallSettings();
-
-        renderAll();
-
-        if (wallModal?.open) {
-
-            renderWallPreview();
-
-            startPreviewTimer();
-
+    async function syncFeed() {
+        try {
+            const [rows, settings] = await Promise.all([
+                window.HackstageAPI.getAll("/api/v1/admin/social/posts"),
+                window.HackstageAPI.get("/api/v1/admin/settings")
+            ]);
+            const saved = settings.feed_wall || {};
+            wallSettings = {
+                enabled: saved.enabled === true,
+                mode: saved.mode === "automatic" ? "automatic" : "manual",
+                limit: [5, 10, 20].includes(saved.limit) ? saved.limit : 10,
+                interval: [3, 5, 10, 15].includes(saved.interval) ? saved.interval : 5,
+                selected_post_ids: Array.isArray(saved.selected_post_ids) ? saved.selected_post_ids.map(String) : []
+            };
+            posts = rows.map(fromApiPost);
+            renderAll();
+            if (wallModal?.open) {
+                renderWallPreview();
+                startPreviewTimer();
+            }
+        } catch (error) {
+            posts = [];
+            renderAll();
+            notify(`Could not load community posts: ${error.message}`);
         }
-
     }
-
-    window.addEventListener("storage", event => {
-
-        if (
-
-            event.key === STORAGE_KEY ||
-            event.key === WALL_KEY ||
-            event.key === null
-
-        ) {
-
-            syncFeed();
-
-        }
-
-    });
 
     window.addEventListener(
         "festival:feed-changed",
@@ -1829,7 +1699,7 @@ const Feed = (() => {
     // INITIALIZATION
     // =====================================
 
-    function init() {
+    async function init() {
 
         if (!section) {
 
@@ -1843,7 +1713,7 @@ const Feed = (() => {
 
         section.hidden = false;
 
-        syncFeed();
+        await syncFeed();
 
     }
 

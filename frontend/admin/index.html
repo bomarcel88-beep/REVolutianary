@@ -266,7 +266,7 @@
 
                         </div>
 
-                        <div class="stat-value" id="participants-count">0</div>
+                        <div class="stat-value" id="participants-count">—</div>
 
                         <div class="stat-bottom">
                             Registered accounts
@@ -284,7 +284,7 @@
 
                         </div>
 
-                        <div class="stat-value" id="artists-count">0</div>
+                        <div class="stat-value" id="artists-count">—</div>
 
                         <div class="stat-bottom">
                             Festival lineup
@@ -302,7 +302,7 @@
 
                         </div>
 
-                        <div class="stat-value" id="locations-count">0</div>
+                        <div class="stat-value" id="locations-count">—</div>
 
                         <div class="stat-bottom">
                             Published points of interest
@@ -320,12 +320,30 @@
 
                         </div>
 
-                        <div class="stat-value" id="restaurants-count">0</div>
+                        <div class="stat-value" id="restaurants-count">—</div>
 
                         <div class="stat-bottom">
                             Food & beverage vendors
                         </div>
 
+                    </article>
+
+                    <article class="stat-card">
+                        <div class="stat-top"><span>Stages</span><i data-lucide="music-2"></i></div>
+                        <div class="stat-value" id="stages-count">—</div>
+                        <div class="stat-bottom">Active festival stages</div>
+                    </article>
+
+                    <article class="stat-card">
+                        <div class="stat-top"><span>Announcements</span><i data-lucide="bell"></i></div>
+                        <div class="stat-value" id="announcements-count">—</div>
+                        <div class="stat-bottom">Saved festival notices</div>
+                    </article>
+
+                    <article class="stat-card">
+                        <div class="stat-top"><span>Badges awarded</span><i data-lucide="award"></i></div>
+                        <div class="stat-value" id="badges-count">—</div>
+                        <div class="stat-bottom">Participant achievements</div>
                     </article>
 
                 </div>
@@ -1160,14 +1178,12 @@
 
     <!-- MODULE SCRIPTS -->
 
+    <script src="../config.js"></script>
+    <script src="../auth/auth.js"></script>
+
     <script src="modules/festival-map/map.js"></script>
 
     <script src="modules/restaurants/restaurants.js"></script>
-
-    <!-- MAIN DASHBOARD SCRIPT -->
-
-    <script src="modules/announcements/announcements.js?v=5"></script>
-    <script src="script.js?v=5"></script>
 
     <!-- ARTISTS MODULE -->
 
@@ -1178,7 +1194,6 @@
     <script src="modules/schedule/schedule.js"></script>
 
     <!-- ANNOUNCEMENTS MODULE -->
-
     <script src="modules/announcements/announcements.js"></script>
 
     <!-- PARTICIPANTS MODULE -->
@@ -1192,6 +1207,9 @@
 
     <!-- SETTINGS MODULE -->
     <script src="modules/settings/settings.js"></script>
+
+    <!-- MAIN DASHBOARD SCRIPT (after module definitions) -->
+    <script src="script.js?v=5"></script>
     
 </body>
 

@@ -1,6 +1,8 @@
 
 "use strict";
 
+document.body.hidden = true;
+
 // =====================================
 // ICONS
 // =====================================
@@ -167,56 +169,16 @@ sidebarOverlay.addEventListener("click", closeSidebar);
 // RECENT ACTIVITY
 // =====================================
 
-const ACTIVITY_KEY = "revolution_admin_activity_v1";
-
 let recentActivity = [];
-
-try {
-
-    const saved = JSON.parse(
-        localStorage.getItem(ACTIVITY_KEY) || "[]"
-    );
-
-    if (Array.isArray(saved)) {
-
-        recentActivity = saved.filter(item =>
-            item &&
-            typeof item.message === "string" &&
-            Number.isFinite(item.date)
-        );
-
-    }
-
-} catch (error) {
-
-    console.warn("Could not load activity.", error);
-
-}
-
-function logActivity(message) {
-
-    recentActivity.unshift({
-        message: String(message),
-        date: Date.now()
-    });
-
-    recentActivity = recentActivity.slice(0, 20);
-
+async function logActivity(message) {
     try {
-
-        localStorage.setItem(
-            ACTIVITY_KEY,
-            JSON.stringify(recentActivity)
-        );
-
+        const saved = await window.HackstageAPI.post("/api/v1/admin/activity", { message: String(message) });
+        recentActivity.unshift(saved);
+        recentActivity = recentActivity.slice(0, 20);
+        renderActivity();
     } catch (error) {
-
-        console.warn("Could not save activity.", error);
-
+        console.warn("Could not record dashboard activity.", error);
     }
-
-    renderActivity();
-
 }
 
 function renderActivity() {
@@ -715,26 +677,48 @@ document.addEventListener("keydown", event => {
 // =====================================
 
 document.getElementById("logout-button")
-    .addEventListener("click", () => {
-
-        showToast(
-            "Admin authentication is not connected yet."
-        );
-
+    .addEventListener("click", async () => {
+        try {
+            await window.AuthManager.logout();
+        } finally {
+            window.location.assign("../auth/login.html");
+        }
     });
 
 // =====================================
 // INITIALIZE DASHBOARD
 // =====================================
 
-function initializeDashboard() {
-
-    refreshIcons();
-
-    navigateTo(
-        window.location.hash.slice(1) || "overview"
-    );
-
+async function initializeDashboard() {
+    try {
+        await window.AuthManager.ensureSession("ADMIN");
+        document.body.hidden = false;
+        refreshIcons();
+        navigateTo(window.location.hash.slice(1) || "overview");
+        try {
+            const stats = await window.HackstageAPI.get("/api/v1/admin/dashboard");
+            const values = {
+                "participants-count": stats.total_participants,
+                "artists-count": stats.total_artists,
+                "locations-count": stats.total_locations,
+                "restaurants-count": stats.total_restaurants,
+                "stages-count": stats.total_stages,
+                "announcements-count": stats.total_announcements,
+                "badges-count": stats.total_badges_awarded
+            };
+            for (const [id, value] of Object.entries(values)) {
+                const element = document.getElementById(id);
+                if (element && Number.isFinite(Number(value))) element.textContent = String(value);
+            }
+            recentActivity = await window.HackstageAPI.getAll("/api/v1/admin/activity", {}, 20);
+            renderActivity();
+        } catch (error) {
+            showToast(`Could not load dashboard statistics: ${error.message}`);
+        }
+    } catch (error) {
+        if (error.user) window.AuthManager.redirectForRole(error.user.role);
+        else window.location.replace("../auth/login.html");
+    }
 }
 
 if (document.readyState === "complete") {

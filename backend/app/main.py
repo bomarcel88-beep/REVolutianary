@@ -10,6 +10,12 @@ from app.core.config import settings
 from app.routers.admin.auth import router as admin_auth_router
 from app.routers.auth import router as auth_router
 from app.routers.health import api_router, router as health_router
+from app.routers.locations import router as locations_router
+from app.routers.restaurants import router as restaurants_router
+from app.routers.features import router as features_router
+from app.routers.social import router as social_router
+from app.routers.friends import router as friends_router
+from app.routers.lineup import router as lineup_router
 
 app = FastAPI(
     title="HACKSTAGE API",
@@ -69,3 +75,9 @@ app.include_router(health_router)
 app.include_router(api_router, prefix=settings.api_v1_prefix)
 app.include_router(auth_router, prefix=settings.api_v1_prefix)
 app.include_router(admin_auth_router, prefix=settings.api_v1_prefix)
+app.include_router(locations_router, prefix=settings.api_v1_prefix)
+app.include_router(restaurants_router, prefix=settings.api_v1_prefix)
+app.include_router(features_router, prefix=settings.api_v1_prefix)
+app.include_router(social_router, prefix=settings.api_v1_prefix)
+app.include_router(friends_router, prefix=settings.api_v1_prefix)
+app.include_router(lineup_router, prefix=settings.api_v1_prefix)

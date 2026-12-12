@@ -16,7 +16,9 @@ const Schedule = (() => {
         "#facc15"
     ];
 
-    let performances = loadPerformances();
+    let performances = [];
+    let apiArtists = [];
+    let apiStages = [];
 
     let section = null;
     let modal = null;
@@ -225,76 +227,48 @@ const Schedule = (() => {
     // =====================================
 
     function loadPerformances() {
-
-        try {
-
-            const data = JSON.parse(
-                localStorage.getItem(STORAGE_KEY) || "[]"
-            );
-
-            if (!Array.isArray(data)) {
-                return [];
-            }
-
-            return data.filter(item =>
-
-                item &&
-                typeof item.id === "string" &&
-                typeof item.artistId === "string" &&
-                typeof item.stageId === "string" &&
-                Number.isFinite(item.startAt) &&
-                Number.isFinite(item.endAt) &&
-                Math.abs(item.startAt) <= 8640000000000000 &&
-                Math.abs(item.endAt) <= 8640000000000000 &&
-                item.endAt > item.startAt
-
-            );
-
-        } catch (error) {
-
-            console.error(
-                "Could not load schedule.",
-                error
-            );
-
-            return [];
-
-        }
-
+        return performances.map(item => ({ ...item }));
     }
 
-    function commitPerformances(next) {
+    function fromApiPerformance(row) {
+        return {
+            ...row,
+            id: String(row.id),
+            artistId: String(row.artist_id),
+            stageId: String(row.stage_id),
+            startAt: Date.parse(row.start_time),
+            endAt: Date.parse(row.end_time),
+            apiStatus: row.status || "PUBLISHED",
+            createdAt: Date.parse(row.created_at || "") || Date.now(),
+            updatedAt: Date.parse(row.updated_at || "") || Date.now()
+        };
+    }
 
+    async function commitPerformances(next) {
         try {
-
-            localStorage.setItem(
-                STORAGE_KEY,
-                JSON.stringify(next)
-            );
-
-            performances = next;
-
-            window.dispatchEvent(
-                new CustomEvent("festival:schedule-changed", {
-                    detail: getPerformances()
-                })
-            );
-
+            performances = await window.HackstageAPI.syncCollection({
+                current: performances,
+                next,
+                createPath: "/api/v1/admin/schedule/events",
+                updatePath: item => `/api/v1/admin/schedule/events/${item.id}`,
+                deletePath: item => `/api/v1/admin/schedule/events/${item.id}`,
+                toPayload: item => ({
+                    artist_id: item.artistId,
+                    stage_id: item.stageId,
+                    start_time: new Date(item.startAt).toISOString(),
+                    end_time: new Date(item.endAt).toISOString(),
+                    description: item.description || null,
+                    status: item.apiStatus || "PUBLISHED"
+                }),
+                fromResponse: response => fromApiPerformance(response)
+            });
+            window.dispatchEvent(new CustomEvent("festival:schedule-changed", { detail: getPerformances() }));
             return true;
-
         } catch (error) {
-
-            console.error(
-                "Could not save schedule.",
-                error
-            );
-
-            notify("Could not save schedule.");
-
+            console.error("Could not save schedule.", error);
+            notify(`Could not save schedule: ${error.message}`);
             return false;
-
         }
-
     }
 
     // =====================================
@@ -307,7 +281,8 @@ const Schedule = (() => {
             return [];
         }
 
-        return Artists.getArtists();
+        const loaded = Artists.getArtists();
+        return loaded.length ? loaded : apiArtists;
 
     }
 
@@ -317,9 +292,10 @@ const Schedule = (() => {
             return [];
         }
 
-        return FestivalMap.getLocations().filter(
+        const loaded = FestivalMap.getLocations().filter(
             location => location.category === "stage"
         );
+        return loaded.length ? loaded : apiStages;
 
     }
 
@@ -1815,7 +1791,7 @@ const Schedule = (() => {
     // SAVE PERFORMANCE
     // =====================================
 
-    function savePerformance(event) {
+    async function savePerformance(event) {
 
         event.preventDefault();
 
@@ -1946,7 +1922,7 @@ const Schedule = (() => {
 
         ];
 
-        if (!commitPerformances(next)) {
+        if (!await commitPerformances(next)) {
 
             showError(
                 "The performance could not be saved."
@@ -2024,7 +2000,7 @@ const Schedule = (() => {
 
                 label: "Delete performance",
 
-                callback: () => {
+                callback: async () => {
 
                     performances = loadPerformances();
 
@@ -2032,7 +2008,7 @@ const Schedule = (() => {
                         item => item.id !== id
                     );
 
-                    if (!commitPerformances(next)) {
+                    if (!await commitPerformances(next)) {
                         return;
                     }
 
@@ -2467,7 +2443,7 @@ const Schedule = (() => {
     // MODULE INITIALIZATION
     // =====================================
 
-    function init() {
+    async function init() {
 
         if (!section) {
 
@@ -2479,11 +2455,26 @@ const Schedule = (() => {
 
         }
 
-        performances = loadPerformances();
-
-        section.hidden = false;
-
-        renderAll();
+        try {
+            const [artistRows, stageRows, performanceRows] = await Promise.all([
+                window.HackstageAPI.getAll("/api/v1/admin/artists"),
+                window.HackstageAPI.getAll("/api/v1/stages"),
+                window.HackstageAPI.getAll("/api/v1/admin/schedule/events")
+            ]);
+            apiArtists = artistRows;
+            apiStages = stageRows.map(row => ({
+                ...row,
+                category: "stage",
+                lat: Number(row.latitude),
+                lng: Number(row.longitude),
+                status: row.is_active ? "active" : "inactive"
+            }));
+            performances = performanceRows.filter(row => row.status !== "CANCELLED").map(fromApiPerformance);
+            section.hidden = false;
+            renderAll();
+        } catch (error) {
+            showModuleError("Schedule", "the schedule, artists and stages APIs", error);
+        }
 
     }
 

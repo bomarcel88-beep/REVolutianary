@@ -36,11 +36,9 @@ const FestivalMap = (() => {
             icon: "bath"
         },
 
-        entertainment: {
-            label: "Entertainment",
-            color: "#f472b6",
-            icon: "gamepad-2"
-        },
+        parking: { label: "Parking", color: "#f472b6", icon: "parking-circle" },
+        info_point: { label: "Info point", color: "#38bdf8", icon: "info" },
+        other: { label: "Other", color: "#cbd5e1", icon: "map-pin" },
 
         bar: {
             label: "Bar",
@@ -62,138 +60,15 @@ const FestivalMap = (() => {
 
     };
 
-    // DEFAULT LOCATIONS
-
-    const DEFAULT_LOCATIONS = [
-
-        {
-            id: "stage-1",
-            name: "Main Stage",
-            category: "stage",
-            description: "The main festival stage.",
-            lng: 23.5720,
-            lat: 46.7692,
-            status: "active"
-        },
-
-        {
-            id: "stage-2",
-            name: "Techno Stage",
-            category: "stage",
-            description: "Electronic music and DJ performances.",
-            lng: 23.5708,
-            lat: 46.7684,
-            status: "active"
-        },
-
-        {
-            id: "stage-3",
-            name: "Urban Stage",
-            category: "stage",
-            description: "Hip-hop, rap and urban performances.",
-            lng: 23.5733,
-            lat: 46.7683,
-            status: "active"
-        },
-
-        {
-            id: "food-1",
-            name: "Burger Lab",
-            category: "restaurant",
-            description: "Burgers, fries and refreshments.",
-            lng: 23.5714,
-            lat: 46.7688,
-            status: "active"
-        },
-
-        {
-            id: "food-2",
-            name: "Pizza Corner",
-            category: "restaurant",
-            description: "Fresh pizza and Italian street food.",
-            lng: 23.5726,
-            lat: 46.7688,
-            status: "active"
-        },
-
-        {
-            id: "food-3",
-            name: "Street Food",
-            category: "restaurant",
-            description: "International street food.",
-            lng: 23.5714,
-            lat: 46.7679,
-            status: "active"
-        },
-
-        {
-            id: "food-4",
-            name: "Sweet Spot",
-            category: "restaurant",
-            description: "Desserts, waffles and ice cream.",
-            lng: 23.5726,
-            lat: 46.7679,
-            status: "active"
-        },
-
-        {
-            id: "wc-1",
-            name: "WC North",
-            category: "toilet",
-            description: "Restrooms near the northern festival area.",
-            lng: 23.5709,
-            lat: 46.7692,
-            status: "active"
-        },
-
-        {
-            id: "wc-2",
-            name: "WC East",
-            category: "toilet",
-            description: "Restrooms near the eastern festival area.",
-            lng: 23.5734,
-            lat: 46.7690,
-            status: "active"
-        },
-
-        {
-            id: "wc-3",
-            name: "WC South",
-            category: "toilet",
-            description: "Restrooms near the southern festival area.",
-            lng: 23.5720,
-            lat: 46.7676,
-            status: "active"
-        },
-
-        {
-            id: "fun-1",
-            name: "Gaming Arena",
-            category: "entertainment",
-            description: "Games, competitions and challenges.",
-            lng: 23.5720,
-            lat: 46.7683,
-            status: "active"
-        },
-
-        {
-            id: "fun-2",
-            name: "Fun Zone",
-            category: "entertainment",
-            description: "Festival activities and entertainment.",
-            lng: 23.5730,
-            lat: 46.7693,
-            status: "active"
-        }
-
-    ];
-
-    // APPLICATION STATE
+// APPLICATION STATE
 
     let map = null;
     let markers = [];
 
-    let locations = loadLocations();
+    let locations = [];
+    let readOnly = false;
+    let loading = false;
+    let activeRestaurantId = null;
 
     let activeCategory = "all";
     let searchQuery = "";
@@ -219,6 +94,10 @@ const FestivalMap = (() => {
 
         if (typeof showToast === "function") {
             showToast(message);
+        } else if (getElement("toast") && getElement("toast-message")) {
+            getElement("toast-message").textContent = message;
+            getElement("toast").hidden = false;
+            setTimeout(() => { getElement("toast").hidden = true; }, 4000);
         } else {
             console.log(message);
         }
@@ -248,85 +127,115 @@ const FestivalMap = (() => {
 
     }
 
-    function generateId() {
-
-        return globalThis.crypto?.randomUUID?.()
-            ?? `location-${Date.now()}-${Math.random()
-                .toString(36).slice(2)}`;
-
-    }
-
     // LOCAL STORAGE
 
-    function loadLocations() {
-
-        try {
-
-            const saved = localStorage.getItem(STORAGE_KEY);
-
-            if (saved !== null) {
-
-                const parsed = JSON.parse(saved);
-
-                if (Array.isArray(parsed)) {
-
-                    return parsed.filter(location =>
-                        location &&
-                        typeof location.id === "string" &&
-                        typeof location.name === "string" &&
-                        Object.hasOwn(CATEGORIES, location.category) &&
-                        Number.isFinite(location.lng) &&
-                        Number.isFinite(location.lat) &&
-                        Math.abs(location.lng) <= 180 &&
-                        Math.abs(location.lat) <= 85 &&
-                        ["active", "inactive"].includes(location.status)
-                    );
-
-                }
-
-            }
-
-        } catch (error) {
-
-            console.error("Could not load locations:", error);
-
-        }
-
-        return DEFAULT_LOCATIONS.map(location => ({
-            ...location
-        }));
-
+    function fromAPI(row) {
+        return {
+            ...row,
+            category: String(row.category).toLowerCase(),
+            lng: Number(row.longitude),
+            lat: Number(row.latitude),
+            status: row.is_active ? "active" : "inactive",
+            restaurant_id: row.id && row.location_id ? row.id : null,
+            restaurant_description: row.restaurant_description || null
+        };
     }
 
-    function commitLocations(nextLocations) {
+    function toLocationPayload(location) {
+        return {
+            name: location.name,
+            description: location.description || null,
+            category: location.category.toUpperCase() === "ENTERTAINMENT" ? "OTHER" : location.category.toUpperCase(),
+            latitude: location.lat,
+            longitude: location.lng,
+            icon: location.icon || CATEGORIES[location.category].icon,
+            icon_color: location.icon_color || CATEGORIES[location.category].color,
+            is_active: location.status === "active"
+        };
+    }
 
-        try {
+    async function loadLocations() {
+        if (!window.HackstageAPI) throw new Error("API client is unavailable.");
+        const getAllPages = async path => {
+            const first = await window.HackstageAPI.get(path, { limit: 100, page: 1, is_active: readOnly ? true : undefined });
+            const pages = await Promise.all(Array.from({ length: Math.max(0, (first?.total_pages || 1) - 1) }, (_, index) =>
+                window.HackstageAPI.get(path, { limit: 100, page: index + 2, is_active: readOnly ? true : undefined })
+            ));
+            return [first, ...pages].flatMap(result => result?.items || []);
+        };
+        const [locationRows, restaurantRows] = await Promise.all([
+            getAllPages("/api/v1/locations"),
+            getAllPages("/api/v1/restaurants")
+        ]);
+        const restaurantByLocation = new Map(restaurantRows.map(item => [item.location_id, item]));
+        locations = locationRows.map(row => {
+            const normalized = fromAPI(row);
+            const restaurant = restaurantByLocation.get(row.id);
+            return restaurant ? {
+                ...normalized,
+                restaurant_id: restaurant.id,
+                restaurant_description: restaurant.restaurant_description,
+                image_url: restaurant.image_url,
+                price_range: restaurant.price_range,
+                opening_hours: restaurant.opening_hours,
+                menu_enabled: restaurant.menu_enabled
+            } : normalized;
+        });
+        renderAll();
+        return locations;
+    }
 
-            localStorage.setItem(
-                STORAGE_KEY,
-                JSON.stringify(nextLocations)
-            );
+    function configureLegacyImport() {
+        const button = getElement("import-legacy-locations");
+        if (!button) return;
+        button.hidden = readOnly || !localStorage.getItem(STORAGE_KEY);
+    }
 
-            locations = nextLocations;
-
-            window.dispatchEvent(
-                new CustomEvent("festival:locations-changed", {
-                    detail: getLocations()
-                })
-            );
-
-            return true;
-
-        } catch (error) {
-
-            console.error("Storage error:", error);
-
-            notify("Could not save changes to browser storage.");
-
-            return false;
-
+    async function importLegacyLocations() {
+        if (readOnly) return;
+        const raw = localStorage.getItem(STORAGE_KEY);
+        if (!raw) return;
+        let legacy;
+        try { legacy = JSON.parse(raw); } catch { notify("Legacy map data was found but could not be read. It remains saved in this browser."); return; }
+        if (!Array.isArray(legacy) || !legacy.length) return;
+        const valid = legacy.filter(item => item && typeof item.name === "string" && Number.isFinite(Number(item.lat)) && Number.isFinite(Number(item.lng)) && Math.abs(Number(item.lat)) <= 85 && Math.abs(Number(item.lng)) <= 180);
+        if (!valid.length) { notify("Legacy map data was found but contains no importable locations. It remains saved."); return; }
+        if (!window.confirm(`Found ${valid.length} older map locations in this browser. Import locations that are not already in the backend? The original browser data will be preserved.`)) return;
+        let imported = 0;
+        for (const old of valid) {
+            let category = String(old.category || "other").toLowerCase();
+            if (category === "entertainment" || !Object.hasOwn(CATEGORIES, category)) category = "other";
+            const duplicate = locations.some(item => item.name.trim().toLowerCase() === old.name.trim().toLowerCase() && item.category === category && Math.abs(item.lat - Number(old.lat)) < 0.00001 && Math.abs(item.lng - Number(old.lng)) < 0.00001);
+            if (duplicate) continue;
+            const record = {
+                name: old.name.trim(), description: old.description || null, category,
+                latitude: Number(old.lat), longitude: Number(old.lng),
+                icon: CATEGORIES[category].icon, icon_color: CATEGORIES[category].color,
+                is_active: old.status !== "inactive"
+            };
+            try {
+                let saved;
+                if (category === "restaurant") {
+                    saved = await window.HackstageAPI.post("/api/v1/restaurants", {
+                        ...record, category: "RESTAURANT", restaurant_description: old.description || null, image_url: null, price_range: null, opening_hours: null
+                    });
+                    locations.push({ ...fromAPI({ ...saved, id: saved.location_id }), restaurant_id: saved.id });
+                } else {
+                    saved = await window.HackstageAPI.post("/api/v1/locations", { ...record, category: category.toUpperCase() });
+                    locations.push(fromAPI(saved));
+                }
+                imported += 1;
+            } catch (error) { notify(`Legacy import stopped after ${imported} records: ${error.message}. Source data remains saved.`); break; }
         }
+        renderAll();
+        const button = getElement("import-legacy-locations");
+        if (button && imported) button.disabled = true;
+        notify(`${imported} legacy location${imported === 1 ? "" : "s"} imported. Original browser data is still preserved.`);
+    }
 
+    function setLocations(nextLocations) {
+        locations = nextLocations;
+        window.dispatchEvent(new CustomEvent("festival:locations-changed", { detail: getLocations() }));
     }
 
     function getLocations() {
@@ -339,7 +248,14 @@ const FestivalMap = (() => {
 
     // INITIALIZE MAP
 
-    function init() {
+    async function init(options = {}) {
+
+        readOnly = options.readOnly === true;
+        const addButton = getElement("add-map-location");
+        if (addButton) addButton.hidden = readOnly;
+        configureLegacyImport();
+        const modal = getElement("map-modal");
+        if (modal) modal.hidden = readOnly;
 
         if (!eventsBound) {
 
@@ -351,6 +267,13 @@ const FestivalMap = (() => {
 
         updateStats();
         renderTable();
+
+        if (!loading) {
+            loading = true;
+            loadLocations().then(configureLegacyImport)
+                .catch(error => notify(`Could not load festival locations: ${error.message}`))
+                .finally(() => { loading = false; });
+        }
 
         if (map) {
 
@@ -413,9 +336,6 @@ const FestivalMap = (() => {
         );
 
         map.on("load", () => {
-
-            addFestivalArea();
-
             renderAll();
 
             map.resize();
@@ -424,7 +344,7 @@ const FestivalMap = (() => {
 
         map.on("click", event => {
 
-            if (!placementMode) return;
+            if (!placementMode || readOnly) return;
 
             stopPlacement();
 
@@ -444,78 +364,6 @@ const FestivalMap = (() => {
         });
 
         renderAll();
-
-    }
-
-    // FESTIVAL AREA
-
-    function addFestivalArea() {
-
-        if (!map || map.getSource("festival-area")) return;
-
-        map.addSource("festival-area", {
-
-            type: "geojson",
-
-            data: {
-
-                type: "Feature",
-
-                properties: {},
-
-                geometry: {
-
-                    type: "Polygon",
-
-                    coordinates: [[
-
-                        [23.5704, 46.7696],
-                        [23.5737, 46.7696],
-                        [23.5739, 46.7680],
-                        [23.5729, 46.7673],
-                        [23.5706, 46.7674],
-                        [23.5702, 46.7686],
-                        [23.5704, 46.7696]
-
-                    ]]
-
-                }
-
-            }
-
-        });
-
-        map.addLayer({
-
-            id: "festival-area-fill",
-
-            type: "fill",
-
-            source: "festival-area",
-
-            paint: {
-                "fill-color": "#c6f65b",
-                "fill-opacity": 0.06
-            }
-
-        });
-
-        map.addLayer({
-
-            id: "festival-area-border",
-
-            type: "line",
-
-            source: "festival-area",
-
-            paint: {
-                "line-color": "#c6f65b",
-                "line-width": 2,
-                "line-opacity": 0.8,
-                "line-dasharray": [3, 3]
-            }
-
-        });
 
     }
 
@@ -564,7 +412,7 @@ const FestivalMap = (() => {
 
         closePopup();
 
-        const category = CATEGORIES[location.category];
+        const category = CATEGORIES[location.category] || CATEGORIES.other;
 
         const content = document.createElement("div");
 
@@ -583,25 +431,29 @@ const FestivalMap = (() => {
 
             <p>
                 ${escapeHTML(
-                    location.description ||
+                location.restaurant_description || location.description ||
                     "No description available."
                 )}
             </p>
 
-            <button class="popup-edit-button">
-                Edit location
-            </button>
+            ${location.image_url ? `<img class="popup-image" src="${escapeHTML(location.image_url)}" alt="${escapeHTML(location.name)}">` : ""}
+            ${location.price_range ? `<p>${escapeHTML(location.price_range)}</p>` : ""}
+            ${location.opening_hours ? `<p>${escapeHTML(JSON.stringify(location.opening_hours))}</p>` : ""}
+            ${location.restaurant_id && (readOnly ? location.menu_enabled === true : true) ? `<button class="popup-menu-button">View menu</button>` : ""}
+            ${readOnly ? "" : `<button class="popup-edit-button">Edit location</button>`}
 
         `;
 
-        content.querySelector("button")
-            .addEventListener("click", () => {
-
-                closePopup();
-
-                openModal(location);
-
-            });
+        content.querySelector(".popup-edit-button")?.addEventListener("click", () => {
+            closePopup(); openModal(location);
+        });
+        content.querySelector(".popup-menu-button")?.addEventListener("click", async () => {
+            try {
+                const items = await window.HackstageAPI.get(`/api/v1/restaurants/${location.restaurant_id}/menu`);
+                const lines = (items?.items || []).map(item => `${item.name} — ${item.price}`).join("\n");
+                window.alert(lines || "No menu items are currently available.");
+            } catch (error) { notify(`Could not load menu: ${error.message}`); }
+        });
 
         activePopup = new maplibregl.Popup({
 
@@ -633,7 +485,7 @@ const FestivalMap = (() => {
 
         getFilteredLocations().forEach(location => {
 
-            const category = CATEGORIES[location.category];
+            const category = CATEGORIES[location.category] || CATEGORIES.other;
 
             const element = document.createElement("button");
 
@@ -649,12 +501,12 @@ const FestivalMap = (() => {
 
             element.style.setProperty(
                 "--marker-color",
-                category.color
+                location.icon_color || category.color
             );
 
             element.innerHTML = `
 
-                <i data-lucide="${category.icon}"></i>
+                <i data-lucide="${escapeHTML(location.icon || category.icon)}"></i>
 
                 <span class="marker-label">
                     ${escapeHTML(location.name)}
@@ -668,7 +520,7 @@ const FestivalMap = (() => {
 
                 anchor: "center",
 
-                draggable: !placementMode
+                draggable: !readOnly && !placementMode
 
             })
                 .setLngLat([
@@ -687,7 +539,7 @@ const FestivalMap = (() => {
 
             });
 
-            marker.on("dragend", () => {
+            marker.on("dragend", async () => {
 
                 const coordinates = marker.getLngLat().wrap();
 
@@ -704,21 +556,14 @@ const FestivalMap = (() => {
 
                 }
 
-                const updated = locations.map(item =>
-
-                    item.id === location.id
-
-                        ? {
-                            ...item,
-                            lng: coordinates.lng,
-                            lat: coordinates.lat
-                        }
-
-                        : item
-
-                );
-
-                if (commitLocations(updated)) {
+                try {
+                    const payload = { latitude: coordinates.lat, longitude: coordinates.lng };
+                    if (location.restaurant_id) {
+                        await window.HackstageAPI.patch(`/api/v1/restaurants/${location.restaurant_id}`, payload);
+                    } else {
+                        await window.HackstageAPI.patch(`/api/v1/locations/${location.id}`, payload);
+                    }
+                    setLocations(locations.map(item => item.id === location.id ? { ...item, lat: coordinates.lat, lng: coordinates.lng } : item));
 
                     recordActivity(
                         `${location.name} position updated.`
@@ -726,7 +571,7 @@ const FestivalMap = (() => {
 
                     notify(`${location.name} position updated.`);
 
-                }
+                } catch (error) { marker.setLngLat([location.lng, location.lat]); notify(`Could not save position: ${error.message}`); }
 
                 renderAll();
 
@@ -749,28 +594,17 @@ const FestivalMap = (() => {
                 location.category === category
             ).length;
 
-        getElement("map-stage-count").textContent =
-            count("stage");
+        if (getElement("map-stage-count")) getElement("map-stage-count").textContent = count("stage");
 
-        getElement("map-food-count").textContent =
-            count("restaurant");
+        if (getElement("map-food-count")) getElement("map-food-count").textContent = count("restaurant");
 
-        getElement("map-wc-count").textContent =
-            count("toilet");
+        if (getElement("map-wc-count")) getElement("map-wc-count").textContent = count("toilet");
 
-        getElement("map-fun-count").textContent =
-            count("entertainment");
+        if (getElement("map-fun-count")) getElement("map-fun-count").textContent = count("other");
 
-        getElement("locations-count").textContent =
-            locations.filter(location =>
-                location.status === "active"
-            ).length;
+        if (getElement("locations-count")) getElement("locations-count").textContent = locations.filter(location => location.status === "active").length;
 
-        getElement("restaurants-count").textContent =
-            locations.filter(location =>
-                location.category === "restaurant" &&
-                location.status === "active"
-            ).length;
+        if (getElement("restaurants-count")) getElement("restaurants-count").textContent = locations.filter(location => location.category === "restaurant" && location.status === "active").length;
 
     }
 
@@ -779,11 +613,11 @@ const FestivalMap = (() => {
     function renderTable() {
 
         const table = getElement("map-locations-table");
+        if (!table) return;
 
         const filtered = getFilteredLocations();
 
-        getElement("map-location-count").textContent =
-            `${filtered.length} of ${locations.length} locations`;
+        if (getElement("map-location-count")) getElement("map-location-count").textContent = `${filtered.length} of ${locations.length} locations`;
 
         if (!filtered.length) {
 
@@ -791,7 +625,7 @@ const FestivalMap = (() => {
 
                 <tr>
                     <td colspan="5" class="map-empty-row">
-                        No locations found.
+                        ${loading ? "Loading locations…" : "No locations found."}
                     </td>
                 </tr>
 
@@ -803,7 +637,7 @@ const FestivalMap = (() => {
 
         table.innerHTML = filtered.map(location => {
 
-            const category = CATEGORIES[location.category];
+            const category = CATEGORIES[location.category] || CATEGORIES.other;
 
             const active = location.status === "active";
 
@@ -873,7 +707,7 @@ const FestivalMap = (() => {
 
                             </button>
 
-                            <button
+                            ${readOnly ? "" : `<button
                                 data-map-action="edit"
                                 data-id="${escapeHTML(location.id)}"
                                 title="Edit location"
@@ -892,7 +726,7 @@ const FestivalMap = (() => {
 
                                 <i data-lucide="trash-2"></i>
 
-                            </button>
+                            </button>`}
 
                         </div>
 
@@ -911,6 +745,8 @@ const FestivalMap = (() => {
     // PLACEMENT MODE
 
     function startPlacement() {
+
+        if (readOnly) return;
 
         if (!map) {
 
@@ -995,6 +831,18 @@ const FestivalMap = (() => {
         getElement("location-status").value =
             location?.status || "active";
 
+        const categoryConfig = CATEGORIES[location?.category || "stage"];
+        getElement("location-icon").value = location?.icon || categoryConfig.icon;
+        getElement("location-icon-color").value = location?.icon_color || categoryConfig.color;
+        activeRestaurantId = location?.restaurant_id || null;
+        getElement("restaurant-fields").hidden = getElement("location-category").value !== "restaurant";
+        getElement("restaurant-description").value = location?.restaurant_description || "";
+        getElement("restaurant-image-url").value = location?.image_url || "";
+        getElement("restaurant-price-range").value = location?.price_range || "";
+        getElement("restaurant-opening-hours").value = location?.opening_hours ? JSON.stringify(location.opening_hours, null, 2) : "";
+        getElement("menu-editor").hidden = !activeRestaurantId;
+        if (activeRestaurantId) loadMenuItems(activeRestaurantId);
+
         const modal = getElement("map-modal");
 
         if (!modal.open) {
@@ -1003,6 +851,44 @@ const FestivalMap = (() => {
 
         getElement("location-name").focus();
 
+    }
+
+    async function loadMenuItems(restaurantId) {
+        const list = getElement("menu-items-list");
+        if (!list) return;
+        list.textContent = "Loading menu…";
+        try {
+            const items = await window.HackstageAPI.get(`/api/v1/restaurants/${restaurantId}/menu`);
+            list.replaceChildren();
+            for (const item of items?.items || []) {
+                const row = document.createElement("div");
+                row.className = "menu-item-row";
+                const label = document.createElement("span");
+                label.textContent = `${item.name} · ${item.price}${item.is_available ? "" : " (unavailable)"}`;
+                const edit = document.createElement("button"); edit.type = "button"; edit.textContent = "Edit";
+                edit.addEventListener("click", async () => {
+                    const name = window.prompt("Menu item name", item.name);
+                    if (name === null) return;
+                    const price = window.prompt("Price", item.price);
+                    if (price === null) return;
+                    try { await window.HackstageAPI.patch(`/api/v1/menu-items/${item.id}`, { name: name.trim(), price: Number(price) }); await loadMenuItems(restaurantId); }
+                    catch (error) { notify(`Could not update menu item: ${error.message}`); }
+                });
+                const toggle = document.createElement("button"); toggle.type = "button"; toggle.textContent = item.is_available ? "Hide" : "Restore";
+                toggle.addEventListener("click", async () => {
+                    try { await window.HackstageAPI.patch(`/api/v1/menu-items/${item.id}`, { is_available: !item.is_available }); await loadMenuItems(restaurantId); }
+                    catch (error) { notify(`Could not update menu item: ${error.message}`); }
+                });
+                const remove = document.createElement("button"); remove.type = "button"; remove.textContent = "Delete";
+                remove.addEventListener("click", async () => {
+                    if (!window.confirm(`Hide menu item “${item.name}”?`)) return;
+                    try { await window.HackstageAPI.delete(`/api/v1/menu-items/${item.id}`); await loadMenuItems(restaurantId); }
+                    catch (error) { notify(`Could not delete menu item: ${error.message}`); }
+                });
+                row.append(label, edit, toggle, remove); list.appendChild(row);
+            }
+            if (!(items?.items || []).length) list.textContent = "No menu items yet.";
+        } catch (error) { list.textContent = `Could not load menu: ${error.message}`; }
     }
 
     function closeModal() {
@@ -1043,7 +929,7 @@ const FestivalMap = (() => {
 
     // SAVE LOCATION
 
-    function handleFormSubmit(event) {
+    async function handleFormSubmit(event) {
 
         event.preventDefault();
 
@@ -1090,32 +976,51 @@ const FestivalMap = (() => {
         }
 
         const location = {
-
-            id: id || generateId(),
-
-            name,
-
-            category,
-
-            description,
-
-            lat,
-
-            lng,
-
-            status
-
+            id, name, category, description, lat, lng, status,
+            icon: getElement("location-icon")?.value || CATEGORIES[category].icon,
+            icon_color: getElement("location-icon-color")?.value || CATEGORIES[category].color,
+            restaurant_description: getElement("restaurant-description")?.value.trim() || null,
+            image_url: getElement("restaurant-image-url")?.value.trim() || null,
+            price_range: getElement("restaurant-price-range")?.value.trim() || null
         };
-
-        const nextLocations = id
-
-            ? locations.map(item =>
-                item.id === id ? location : item
-            )
-
-            : [...locations, location];
-
-        if (!commitLocations(nextLocations)) return;
+        const existing = locations.find(item => item.id === id);
+        if (existing && ((existing.category === "restaurant") !== (category === "restaurant"))) {
+            notify("Convert a location to or from a restaurant by recreating it with the correct details.");
+            return;
+        }
+        const submit = getElement("map-location-form").querySelector("button[type=submit]");
+        submit.disabled = true;
+        try {
+            const payload = toLocationPayload(location);
+            let saved;
+            if (category === "restaurant") {
+                const hoursRaw = getElement("restaurant-opening-hours")?.value.trim();
+                let opening_hours = null;
+                if (hoursRaw) { try { opening_hours = JSON.parse(hoursRaw); } catch { throw new Error("Opening hours must be valid JSON."); } }
+                const restaurantPayload = {
+                    ...payload,
+                    restaurant_description: location.restaurant_description,
+                    image_url: location.image_url || null,
+                    price_range: location.price_range || null,
+                    opening_hours
+                };
+                if (id) delete restaurantPayload.category;
+                saved = id
+                    ? await window.HackstageAPI.patch(`/api/v1/restaurants/${activeRestaurantId}`, restaurantPayload)
+                    : await window.HackstageAPI.post("/api/v1/restaurants", restaurantPayload);
+                const savedLocation = { ...location, id: saved.location_id || saved.id, restaurant_id: saved.id };
+                setLocations(id ? locations.map(item => item.id === id ? savedLocation : item) : [...locations, savedLocation]);
+            } else {
+                saved = id
+                    ? await window.HackstageAPI.patch(`/api/v1/locations/${id}`, payload)
+                    : await window.HackstageAPI.post("/api/v1/locations", payload);
+                const savedLocation = { ...location, id: saved.id };
+                setLocations(id ? locations.map(item => item.id === id ? savedLocation : item) : [...locations, savedLocation]);
+            }
+        } catch (error) {
+            notify(`Could not save location: ${error.message}`);
+            return;
+        } finally { submit.disabled = false; }
 
         resetFilters();
 
@@ -1141,7 +1046,7 @@ const FestivalMap = (() => {
 
     // DELETE LOCATION
 
-    function deleteLocation(id) {
+    async function deleteLocation(id) {
 
         const location = locations.find(item =>
             item.id === id
@@ -1150,16 +1055,16 @@ const FestivalMap = (() => {
         if (!location) return;
 
         const confirmed = window.confirm(
-            `Delete "${location.name}"? This action cannot be undone.`
+            `Hide "${location.name}" from the map? Existing records and menus will be preserved.`
         );
 
         if (!confirmed) return;
 
-        const nextLocations = locations.filter(item =>
-            item.id !== id
-        );
-
-        if (!commitLocations(nextLocations)) return;
+        try {
+            if (location.restaurant_id) await window.HackstageAPI.delete(`/api/v1/restaurants/${location.restaurant_id}`);
+            else await window.HackstageAPI.delete(`/api/v1/locations/${id}`);
+            setLocations(locations.filter(item => item.id !== id));
+        } catch (error) { notify(`Could not hide location: ${error.message}`); return; }
 
         renderAll();
 
@@ -1206,6 +1111,8 @@ const FestivalMap = (() => {
         getElement("add-map-location")
             .addEventListener("click", startPlacement);
 
+        getElement("import-legacy-locations")?.addEventListener("click", importLegacyLocations);
+
         getElement("cancel-map-placement")
             .addEventListener("click", stopPlacement);
 
@@ -1217,6 +1124,25 @@ const FestivalMap = (() => {
 
         getElement("map-location-form")
             .addEventListener("submit", handleFormSubmit);
+
+        getElement("location-category").addEventListener("change", event => {
+            getElement("restaurant-fields").hidden = event.target.value !== "restaurant";
+        });
+
+        getElement("add-menu-item").addEventListener("click", async () => {
+            if (!activeRestaurantId) return;
+            const name = getElement("menu-item-name").value.trim();
+            const price = Number(getElement("menu-item-price").value);
+            const description = getElement("menu-item-description").value.trim();
+            if (!name || !Number.isFinite(price) || price < 0) { notify("Enter a name and a valid price."); return; }
+            try {
+                await window.HackstageAPI.post(`/api/v1/restaurants/${activeRestaurantId}/menu`, { name, price, description: description || null });
+                getElement("menu-item-name").value = "";
+                getElement("menu-item-price").value = "";
+                getElement("menu-item-description").value = "";
+                await loadMenuItems(activeRestaurantId);
+            } catch (error) { notify(`Could not add menu item: ${error.message}`); }
+        });
 
         getElement("map-modal")
             .addEventListener("click", event => {
@@ -1368,18 +1294,6 @@ const FestivalMap = (() => {
 
         });
 
-        window.addEventListener("storage", event => {
-
-            if (event.key === STORAGE_KEY) {
-
-                locations = loadLocations();
-
-                renderAll();
-
-            }
-
-        });
-
     }
 
     // RENDER
@@ -1414,8 +1328,11 @@ const FestivalMap = (() => {
 
         updateStats,
 
-        getLocations
+        getLocations,
+        refreshLocations: loadLocations
 
     };
 
 })();
+
+window.FestivalMap = FestivalMap;

@@ -111,24 +111,6 @@ const Settings = (() => {
 
     ];
 
-    const DATA_KEYS = {
-
-        artists: "revolution_artists_v1",
-
-        schedule: "revolution_schedule_v1",
-
-        locations: "revolution_festival_locations_v1",
-
-        menus: "revolution_restaurant_menus_v1",
-
-        announcements: "revolution_announcements_v1",
-
-        badges: "revolution_badges_v1",
-
-        settings: STORAGE_KEY
-
-    };
-
     const TABS = [
 
         {
@@ -250,7 +232,7 @@ const Settings = (() => {
 
     }
 
-    let settings = loadSettings();
+    let settings = getDefaults();
 
     let section = null;
 
@@ -337,25 +319,13 @@ const Settings = (() => {
     // STORAGE
     // =====================================
 
-    function loadSettings() {
+    function loadSettings(saved = {}) {
 
         const defaults = getDefaults();
 
-        try {
+        if (!saved || typeof saved !== "object") return defaults;
 
-            const saved = JSON.parse(
-
-                localStorage.getItem(STORAGE_KEY) || "{}"
-
-            );
-
-            if (!saved || typeof saved !== "object") {
-
-                return defaults;
-
-            }
-
-            const result = clone(defaults);
+        const result = clone(defaults);
 
             for (const group of [
 
@@ -419,21 +389,13 @@ const Settings = (() => {
 
                 : null;
 
-            return result;
-
-        } catch (error) {
-
-            console.error("Settings loading failed.", error);
-
-            return defaults;
-
-        }
+        return result;
 
     }
 
     function getSettings() {
 
-        return clone(loadSettings());
+        return clone(settings);
 
     }
 
@@ -461,56 +423,24 @@ const Settings = (() => {
 
     }
 
-    function commitSettings(nextSettings) {
+    async function commitSettings(nextSettings) {
 
         try {
 
             nextSettings.updatedAt = Date.now();
-
-            localStorage.setItem(
-
-                STORAGE_KEY,
-
-                JSON.stringify(nextSettings)
-
-            );
-
+            await window.HackstageAPI.put("/api/v1/admin/settings/festival_config", { value: nextSettings });
             settings = nextSettings;
-
-            window.dispatchEvent(
-
-                new CustomEvent(
-
-                    "festival:settings-changed",
-
-                    {
-
-                        detail: getPublicSettings()
-
-                    }
-
-                )
-
-            );
-
+            window.dispatchEvent(new CustomEvent("festival:settings-changed", { detail: getPublicSettings() }));
             updateLastSaved();
-
             return true;
 
         } catch (error) {
 
             console.error(error);
-
-            showError(
-
-                "Could not save settings. Check browser storage."
-
-            );
-
+            showError(`Could not save settings: ${error.message}`);
             return false;
 
         }
-
     }
 
     // =====================================
@@ -1959,7 +1889,7 @@ const Settings = (() => {
     // SAVE SETTINGS
     // =====================================
 
-    function saveSettings(event) {
+    async function saveSettings(event) {
 
         event.preventDefault();
 
@@ -2121,7 +2051,12 @@ const Settings = (() => {
 
         next.account.displayName = adminName;
 
-        if (!commitSettings(next)) return;
+        el("settings-save").disabled = true;
+        if (!await commitSettings(next)) {
+            el("settings-save").disabled = false;
+            return;
+        }
+        el("settings-save").disabled = false;
 
         el("settings-admin-preview").textContent = adminName;
 
@@ -2134,16 +2069,6 @@ const Settings = (() => {
     // =====================================
     // EXPORT DATA
     // =====================================
-
-    function readData(key) {
-
-        const raw = localStorage.getItem(key);
-
-        if (raw === null) return null;
-
-        return JSON.parse(raw);
-
-    }
 
     function downloadJSON(filename, data) {
 
@@ -2181,7 +2106,7 @@ const Settings = (() => {
 
     }
 
-    function exportData(type) {
+    async function exportData(type) {
 
         try {
 
@@ -2199,6 +2124,8 @@ const Settings = (() => {
 
                     "locations",
 
+                    "restaurants",
+
                     "menus"
 
                 ],
@@ -2211,7 +2138,25 @@ const Settings = (() => {
 
                 ],
 
-                backup: Object.keys(DATA_KEYS)
+                backup: [
+
+                    "artists",
+
+                    "schedule",
+
+                    "locations",
+
+                    "restaurants",
+
+                    "menus",
+
+                    "announcements",
+
+                    "badges",
+
+                    "settings"
+
+                ]
 
             };
 
@@ -2223,9 +2168,55 @@ const Settings = (() => {
 
             const data = {};
 
-            for (const key of groups[type]) {
+            const selected = new Set(groups[type]);
 
-                data[key] = readData(DATA_KEYS[key]);
+            const requests = {
+
+                artists: () => window.HackstageAPI.getAll("/api/v1/admin/artists"),
+
+                schedule: () => window.HackstageAPI.getAll("/api/v1/admin/schedule/events"),
+
+                locations: () => window.HackstageAPI.getAll("/api/v1/locations"),
+
+                restaurants: () => window.HackstageAPI.getAll("/api/v1/restaurants"),
+
+                announcements: () => window.HackstageAPI.getAll("/api/v1/admin/notifications"),
+
+                badges: () => window.HackstageAPI.getAll("/api/v1/admin/badges"),
+
+                settings: () => window.HackstageAPI.get("/api/v1/admin/settings")
+
+            };
+
+            const ordinaryKeys = groups[type].filter(key => key !== "menus");
+
+            await Promise.all(ordinaryKeys.map(async key => {
+
+                data[key] = await requests[key]();
+
+            }));
+
+            if (selected.has("menus")) {
+
+                const restaurants = selected.has("restaurants")
+
+                    ? data.restaurants
+
+                    : await requests.restaurants();
+
+                const menus = await Promise.all(restaurants.map(async restaurant => {
+
+                    const items = await window.HackstageAPI.getAll(
+
+                        `/api/v1/restaurants/${encodeURIComponent(restaurant.id)}/menu`
+
+                    );
+
+                    return [restaurant.id, items];
+
+                }));
+
+                data.menus = Object.fromEntries(menus);
 
             }
 
@@ -2267,7 +2258,7 @@ const Settings = (() => {
     // RESET SETTINGS
     // =====================================
 
-    function resetSettings() {
+    async function resetSettings() {
 
         const confirmed = window.confirm(
 
@@ -2289,7 +2280,7 @@ const Settings = (() => {
 
         const defaults = getDefaults();
 
-        if (!commitSettings(defaults)) return;
+        if (!await commitSettings(defaults)) return;
 
         renderSettings();
 
@@ -2489,7 +2480,7 @@ const Settings = (() => {
     // INITIALIZATION
     // =====================================
 
-    function init() {
+    async function init() {
 
         if (!section) {
 
@@ -2499,7 +2490,13 @@ const Settings = (() => {
 
         }
 
-        settings = loadSettings();
+        try {
+            const saved = await window.HackstageAPI.get("/api/v1/admin/settings");
+            settings = loadSettings(saved.festival_config || {});
+        } catch (error) {
+            settings = getDefaults();
+            showError(`Could not load saved festival settings: ${error.message}`);
+        }
 
         section.hidden = false;
 

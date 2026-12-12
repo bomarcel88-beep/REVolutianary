@@ -122,7 +122,8 @@ const Badges = (() => {
 
     ];
 
-    let badges = loadBadges();
+    let badges = [];
+    let apiParticipants = [];
 
     let section = null;
     let modal = null;
@@ -190,102 +191,68 @@ const Badges = (() => {
     // =====================================
 
     function loadBadges() {
-
-        try {
-
-            const saved = JSON.parse(
-                localStorage.getItem(STORAGE_KEY) || "[]"
-            );
-
-            if (!Array.isArray(saved)) {
-                return [];
-            }
-
-            return saved.filter(badge =>
-
-                badge &&
-                typeof badge.id === "string" &&
-                typeof badge.name === "string" &&
-                badge.name.trim() &&
-                Object.hasOwn(RARITIES, badge.rarity) &&
-                Object.hasOwn(CONDITIONS, badge.condition)
-
-            ).map(badge => ({
-
-                ...badge,
-
-                description:
-                    typeof badge.description === "string"
-                        ? badge.description
-                        : "",
-
-                icon: ICONS.includes(badge.icon)
-                    ? badge.icon
-                    : "award",
-
-                color: COLORS.includes(badge.color)
-                    ? badge.color
-                    : "#c084fc",
-
-                target:
-                    Number.isSafeInteger(badge.target) &&
-                    badge.target > 0
-                        ? badge.target
-                        : 1,
-
-                secretCode:
-                    typeof badge.secretCode === "string"
-                        ? badge.secretCode
-                        : "",
-
-                secret: badge.secret === true,
-
-                vipOnly: badge.vipOnly === true,
-
-                active: badge.active !== false
-
-            }));
-
-        } catch (error) {
-
-            console.error(
-                "Could not load badges.",
-                error
-            );
-
-            return [];
-
-        }
-
+        return badges.map(badge => ({ ...badge }));
     }
 
-    function commitBadges(nextBadges) {
+    function fromApiBadge(row) {
+        const rules = row.rules || {};
+        return {
+            ...row,
+            id: String(row.id),
+            rarity: String(row.rarity || "COMMON").toLowerCase(),
+            condition: row.condition || rules.condition || "manual",
+            target: Number.isSafeInteger(Number(row.target ?? rules.target)) ? Number(row.target ?? rules.target) : 1,
+            secretCode: row.secretCode || rules.secretCode || "",
+            secret: row.secret === true || rules.secret === true,
+            vipOnly: row.vipOnly === true || rules.vipOnly === true,
+            active: row.is_active !== false,
+            color: COLORS.includes(row.color) ? row.color : "#c084fc"
+        };
+    }
 
+    async function commitBadges(nextBadges) {
         try {
-
-            localStorage.setItem(
-                STORAGE_KEY,
-                JSON.stringify(nextBadges)
-            );
-
-            badges = nextBadges;
-
-            window.dispatchEvent(
-                new CustomEvent("festival:badges-changed")
-            );
-
+            badges = await window.HackstageAPI.syncCollection({
+                current: badges,
+                next: nextBadges,
+                createPath: "/api/v1/admin/badges",
+                updatePath: badge => `/api/v1/admin/badges/${badge.id}`,
+                deletePath: badge => `/api/v1/admin/badges/${badge.id}`,
+                toPayload: badge => ({
+                    name: badge.name,
+                    description: badge.description,
+                    icon: badge.icon,
+                    category: badge.condition,
+                    rarity: String(badge.rarity).toUpperCase(),
+                    // This editor does not expose a points control; preserve
+                    // the API value instead of resetting edited badges to 0.
+                    points: Number.isSafeInteger(Number(badge.points))
+                        ? Number(badge.points)
+                        : 0,
+                    is_active: badge.active !== false,
+                    color: badge.color,
+                    condition: badge.condition,
+                    target: badge.target,
+                    secretCode: badge.secretCode || "",
+                    secret: badge.secret === true,
+                    vipOnly: badge.vipOnly === true,
+                    rules: {
+                        condition: badge.condition,
+                        target: badge.target,
+                        secretCode: badge.secretCode || "",
+                        secret: badge.secret === true,
+                        vipOnly: badge.vipOnly === true
+                    }
+                }),
+                fromResponse: response => fromApiBadge(response)
+            });
+            window.dispatchEvent(new CustomEvent("festival:badges-changed"));
             return true;
-
         } catch (error) {
-
             console.error(error);
-
-            notify("Could not save badges.");
-
+            notify(`Could not save badges: ${error.message}`);
             return false;
-
         }
-
     }
 
     function getBadges() {
@@ -349,16 +316,7 @@ const Badges = (() => {
     // =====================================
 
     function loadParticipantRecords() {
-
-        const raw = JSON.parse(
-            localStorage.getItem(PARTICIPANTS_KEY) || "[]"
-        );
-
-        if (!Array.isArray(raw)) {
-            throw new Error("Invalid participants storage.");
-        }
-
-        return raw;
+        return apiParticipants.map(user => ({ ...user }));
 
     }
 
@@ -374,7 +332,13 @@ const Badges = (() => {
                     typeof user.username === "string" &&
                     user.role !== "admin"
 
-                );
+                ).map(user => ({
+                    ...user,
+                    fullName: user.full_name || user.fullName || user.username,
+                    ticket: user.ticket || "standard",
+                    status: user.status || "active",
+                    badges: Array.isArray(user.badges) ? user.badges : []
+                }));
 
         } catch (error) {
 
@@ -1654,7 +1618,7 @@ const Badges = (() => {
     // SAVE BADGE
     // =====================================
 
-    function saveBadge(event) {
+    async function saveBadge(event) {
 
         event.preventDefault();
 
@@ -1827,7 +1791,7 @@ const Badges = (() => {
 
             : [...badges, badge];
 
-        if (!commitBadges(nextBadges)) {
+        if (!await commitBadges(nextBadges)) {
 
             showFormError(
                 "Could not save badge. Check browser storage."
@@ -1892,7 +1856,7 @@ const Badges = (() => {
     // ACTIVATE / DEACTIVATE
     // =====================================
 
-    function toggleBadge(id) {
+    async function toggleBadge(id) {
 
         badges = loadBadges();
 
@@ -1916,7 +1880,7 @@ const Badges = (() => {
 
         );
 
-        if (!commitBadges(nextBadges)) return;
+        if (!await commitBadges(nextBadges)) return;
 
         renderAll();
 
@@ -1936,7 +1900,7 @@ const Badges = (() => {
     // DELETE BADGE
     // =====================================
 
-    function deleteBadge(id) {
+    async function deleteBadge(id) {
 
         badges = loadBadges();
 
@@ -1968,7 +1932,7 @@ const Badges = (() => {
             item => item.id !== id
         );
 
-        if (!commitBadges(nextBadges)) return;
+        if (!await commitBadges(nextBadges)) return;
 
         renderAll();
 
@@ -2073,7 +2037,7 @@ const Badges = (() => {
 
     }
 
-    function awardBadge(event) {
+    async function awardBadge(event) {
 
         event.preventDefault();
 
@@ -2150,54 +2114,8 @@ const Badges = (() => {
 
             if (!confirmed) return;
 
-            const nextRecords = records.map(item => {
-
-                if (item !== user) {
-                    return item;
-                }
-
-                const ownedBadges =
-                    Array.isArray(item.badges)
-                        ? item.badges
-                        : [];
-
-                return {
-
-                    ...item,
-
-                    badges: [
-
-                        ...ownedBadges,
-
-                        {
-                            badgeId: badge.id,
-                            unlockedAt: Date.now(),
-                            source: "manual"
-                        }
-
-                    ],
-
-                    updatedAt: Date.now()
-
-                };
-
-            });
-
-            localStorage.setItem(
-
-                PARTICIPANTS_KEY,
-
-                JSON.stringify(nextRecords)
-
-            );
-
-            window.dispatchEvent(
-
-                new CustomEvent(
-                    "festival:participants-changed"
-                )
-
-            );
+            await window.HackstageAPI.post(`/api/v1/admin/badges/${badge.id}/award`, { user_id: user.id });
+            apiParticipants = await window.HackstageAPI.getAll("/api/v1/participants");
 
             closeAwardModal();
 
@@ -2508,7 +2426,7 @@ const Badges = (() => {
     // INITIALIZATION
     // =====================================
 
-    function init() {
+    async function init() {
 
         if (!section) {
 
@@ -2520,11 +2438,21 @@ const Badges = (() => {
 
         }
 
-        badges = loadBadges();
-
         section.hidden = false;
-
-        renderAll();
+        try {
+            const [badgeRows, participantRows] = await Promise.all([
+                window.HackstageAPI.getAll("/api/v1/admin/badges"),
+                window.HackstageAPI.getAll("/api/v1/participants")
+            ]);
+            badges = badgeRows.map(fromApiBadge);
+            apiParticipants = participantRows;
+            renderAll();
+        } catch (error) {
+            badges = [];
+            apiParticipants = [];
+            renderAll();
+            notify(`Could not load badges and participants: ${error.message}`);
+        }
 
     }
 

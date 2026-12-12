@@ -5,7 +5,7 @@ const Participants = (() => {
 
     const STORAGE_KEY = "revolution_participants_v1";
 
-    let participants = loadParticipants();
+    let participants = [];
     let section = null;
     let modal = null;
     let selectedId = null;
@@ -92,88 +92,43 @@ const Participants = (() => {
     // =====================================
 
     function loadParticipants() {
-
-        try {
-
-            const saved = JSON.parse(
-                localStorage.getItem(STORAGE_KEY) || "[]"
-            );
-
-            if (!Array.isArray(saved)) {
-                return [];
-            }
-
-            return saved.filter(user =>
-                user &&
-                typeof user.id === "string" &&
-                typeof user.username === "string" &&
-                typeof user.email === "string" &&
-                user.role !== "admin"
-            ).map(user => ({
-
-                ...user,
-
-                fullName: typeof user.fullName === "string"
-                    ? user.fullName
-                    : user.username,
-
-                status: user.status === "suspended"
-                    ? "suspended"
-                    : "active",
-
-                ticket: user.ticket === "vip"
-                    ? "vip"
-                    : "standard"
-
-            }));
-
-        } catch (error) {
-
-            console.error(
-                "Could not load participants.",
-                error
-            );
-
-            return [];
-
-        }
-
+        return participants.map(user => ({ ...user }));
     }
 
-    function commitParticipants(nextParticipants) {
+    function fromApiParticipant(user) {
+        return {
+            ...user,
+            id: String(user.id),
+            fullName: user.full_name || user.username || "Participant",
+            status: user.status === "suspended" ? "suspended" : "active",
+            ticket: user.ticket === "vip" ? "vip" : "standard"
+        };
+    }
 
+    async function commitParticipants(nextParticipants) {
         try {
-
-            localStorage.setItem(
-                STORAGE_KEY,
-                JSON.stringify(nextParticipants)
-            );
-
-            participants = nextParticipants;
-
+            participants = await window.HackstageAPI.syncCollection({
+                current: participants,
+                next: nextParticipants,
+                createPath: "/api/v1/participants",
+                updatePath: user => `/api/v1/admin/participants/${user.id}`,
+                deletePath: () => { throw new Error("Participants cannot be deleted from this list."); },
+                toPayload: user => ({
+                    username: user.username || null,
+                    full_name: user.fullName || null,
+                    ticket_type: user.ticket || "standard",
+                    status: user.status || "active"
+                }),
+                fromResponse: response => fromApiParticipant(response)
+            });
             updateStats();
-
-            window.dispatchEvent(
-                new CustomEvent(
-                    "festival:participants-changed",
-                    {
-                        detail: getParticipants()
-                    }
-                )
-            );
-
+            window.dispatchEvent(new CustomEvent("festival:participants-changed", { detail: getParticipants() }));
             return true;
-
         } catch (error) {
-
             console.error(error);
-
-            notify("Could not save participant changes.");
-
+            notify(`Could not save participant changes: ${error.message}`);
             return false;
-
         }
-
     }
 
     function getParticipants() {
@@ -938,7 +893,7 @@ const Participants = (() => {
     // ACCOUNT MANAGEMENT
     // =====================================
 
-    function updateParticipant(id, changes) {
+    async function updateParticipant(id, changes) {
 
         participants = loadParticipants();
 
@@ -970,7 +925,7 @@ const Participants = (() => {
 
         });
 
-        if (!commitParticipants(nextParticipants)) {
+        if (!await commitParticipants(nextParticipants)) {
             return false;
         }
 
@@ -984,7 +939,7 @@ const Participants = (() => {
 
     }
 
-    function toggleStatus(id) {
+    async function toggleStatus(id) {
 
         participants = loadParticipants();
 
@@ -1015,7 +970,7 @@ const Participants = (() => {
         const status =
             suspended ? "active" : "suspended";
 
-        if (!updateParticipant(id, { status })) {
+        if (!await updateParticipant(id, { status })) {
             return;
         }
 
@@ -1029,7 +984,7 @@ const Participants = (() => {
 
     }
 
-    function toggleVIP(id) {
+    async function toggleVIP(id) {
 
         participants = loadParticipants();
 
@@ -1057,7 +1012,7 @@ const Participants = (() => {
         const ticket =
             vip ? "standard" : "vip";
 
-        if (!updateParticipant(id, { ticket })) {
+        if (!await updateParticipant(id, { ticket })) {
             return;
         }
 
@@ -1227,7 +1182,7 @@ const Participants = (() => {
     // INITIALIZATION
     // =====================================
 
-    function init() {
+    async function init() {
 
         if (!section) {
 
@@ -1239,11 +1194,13 @@ const Participants = (() => {
 
         }
 
-        participants = loadParticipants();
-
-        section.hidden = false;
-
-        renderAll();
+        try {
+            participants = (await window.HackstageAPI.getAll("/api/v1/participants")).map(fromApiParticipant);
+            section.hidden = false;
+            renderAll();
+        } catch (error) {
+            showModuleError("Participants", "the participants API", error);
+        }
 
     }
 

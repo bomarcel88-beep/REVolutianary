@@ -2,5 +2,20 @@
 
 from app.models.user import User, UserRole
 from app.models.refresh_session import RefreshSession
+from app.models.location import Location, LocationCategory
+from app.models.restaurant import Restaurant
+from app.models.menu_item import MenuItem
+from app.models.marker_types import Bar, Entrance, Festival, InfoPoint, MedicalPoint, OtherLocation, ParkingArea, Stage, Toilet
+from app.models.features import (
+    AdminActivity, Announcement, AnnouncementRead, Artist, Badge, FavoriteArtist, FestivalSetting,
+    Friendship, ParticipantProfile, ParticipantSchedule, Performance, SocialPost, SocialPostLike,
+    SocialPostReport, UserBadge, WebSocketTicket,
+)
 
-__all__ = ["RefreshSession", "User", "UserRole"]
+__all__ = [
+    "AdminActivity", "Announcement", "AnnouncementRead", "Artist", "Badge", "Bar", "Entrance",
+    "FavoriteArtist", "Festival", "FestivalSetting", "Friendship", "InfoPoint", "Location", "LocationCategory",
+    "MedicalPoint", "MenuItem", "OtherLocation", "ParticipantProfile", "ParticipantSchedule",
+    "ParkingArea", "Performance", "RefreshSession", "Restaurant", "SocialPost",
+    "SocialPostLike", "SocialPostReport", "Stage", "Toilet", "User", "UserBadge", "UserRole", "WebSocketTicket",
+]

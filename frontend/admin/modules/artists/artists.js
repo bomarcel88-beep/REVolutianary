@@ -34,7 +34,7 @@ const Artists = (() => {
         "Electronic"
     ];
 
-    let artists = loadArtists();
+    let artists = [];
 
     let section = null;
     let modal = null;
@@ -106,77 +106,50 @@ const Artists = (() => {
     // STORAGE
 
     function loadArtists() {
-
-        try {
-
-            const saved = JSON.parse(
-                localStorage.getItem(STORAGE_KEY) || "[]"
-            );
-
-            if (!Array.isArray(saved)) {
-                return [];
-            }
-
-            return saved.filter(artist =>
-                artist &&
-                typeof artist.id === "string" &&
-                typeof artist.name === "string" &&
-                typeof artist.genre === "string"
-            ).map(artist => ({
-                ...artist,
-                photo: isValidPhoto(artist.photo)
-                    ? artist.photo
-                    : ""
-            }));
-
-        } catch (error) {
-
-            console.warn("Could not load artists.", error);
-
-            return [];
-
-        }
-
+        return artists.map(artist => ({ ...artist }));
     }
 
-    function saveArtists(nextArtists) {
+    function fromApiArtist(row) {
+        return {
+            ...row,
+            id: String(row.id),
+            name: row.name || "",
+            genre: row.genre || "Other",
+            photo: row.photo || row.image_url || "",
+            createdAt: Date.parse(row.created_at || "") || Date.now(),
+            updatedAt: Date.parse(row.updated_at || "") || Date.now()
+        };
+    }
 
+    async function saveArtists(nextArtists) {
         try {
-
-            localStorage.setItem(
-                STORAGE_KEY,
-                JSON.stringify(nextArtists)
-            );
-
-            artists = nextArtists;
-
-            updateStats();
-
-            window.dispatchEvent(
-                new CustomEvent("festival:artists-changed", {
-                    detail: getArtists()
-                })
-            );
-
-            return true;
-
-        } catch (error) {
-
-            console.error("Could not save artists.", error);
-
-            const message =
-                "Could not save artist. Browser storage may be full.";
-
-            notify(message);
-
-            if (modal?.open) {
-                showFormError(message);
+            if (nextArtists.some(artist => typeof artist.photo === "string" && artist.photo.length > 1_500_000)) {
+                throw new Error("Optimized artist photos must be 1.5 MB or smaller.");
             }
-
+            artists = await window.HackstageAPI.syncCollection({
+                current: artists,
+                next: nextArtists,
+                createPath: "/api/v1/admin/artists",
+                updatePath: item => `/api/v1/admin/artists/${item.id}`,
+                deletePath: item => `/api/v1/admin/artists/${item.id}`,
+                toPayload: artist => ({
+                    name: artist.name,
+                    genre: artist.genre,
+                    description: artist.description || null,
+                    image_url: typeof artist.photo === "string" && /^https?:\/\//i.test(artist.photo) ? artist.photo : null,
+                    photo: artist.photo || null,
+                    is_active: artist.is_active !== false
+                }),
+                fromResponse: response => fromApiArtist(response)
+            });
+            updateStats();
+            window.dispatchEvent(new CustomEvent("festival:artists-changed", { detail: getArtists() }));
+            return true;
+        } catch (error) {
+            notify(`Could not save artist: ${error.message}`);
+            if (modal?.open) showFormError(error.message);
             return false;
-
         }
-
     }
 
     function getArtists() {
@@ -1023,7 +996,7 @@ const Artists = (() => {
 
     // SAVE ARTIST
 
-    function handleFormSubmit(event) {
+    async function handleFormSubmit(event) {
 
         event.preventDefault();
 
@@ -1120,7 +1093,7 @@ const Artists = (() => {
 
             : [...artists, artist];
 
-        if (!saveArtists(nextArtists)) return;
+        if (!await saveArtists(nextArtists)) return;
 
         searchQuery = "";
         selectedGenre = "all";
@@ -1147,7 +1120,7 @@ const Artists = (() => {
 
     // DELETE ARTIST
 
-    function deleteArtist(id) {
+    async function deleteArtist(id) {
 
         const artist = artists.find(item => item.id === id);
 
@@ -1163,7 +1136,7 @@ const Artists = (() => {
             item => item.id !== id
         );
 
-        if (!saveArtists(nextArtists)) return;
+        if (!await saveArtists(nextArtists)) return;
 
         renderAll();
 
@@ -1310,7 +1283,7 @@ const Artists = (() => {
 
     // INITIALIZE
 
-    function init() {
+    async function init() {
 
         if (!section) {
 
@@ -1322,9 +1295,13 @@ const Artists = (() => {
 
         }
 
-        section.hidden = false;
-
-        renderAll();
+        try {
+            artists = (await window.HackstageAPI.getAll("/api/v1/admin/artists")).map(fromApiArtist);
+            section.hidden = false;
+            renderAll();
+        } catch (error) {
+            showModuleError("Artists", "the artists API", error);
+        }
 
     }
 
