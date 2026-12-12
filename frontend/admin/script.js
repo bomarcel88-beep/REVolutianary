@@ -26,7 +26,7 @@ const pages = {
     },
 
     restaurants: {
-        title: "Restaurants",
+        title: "Restaurants & Bars",
         description: "Manage restaurants, menus, products and prices.",
         icon: "utensils"
     },
@@ -289,31 +289,93 @@ function navigateTo(pageName) {
 
     document.title = `REVOLUTION — ${page.title}`;
 
+    // HIDE ALL STATIC SECTIONS
+
     overviewContent.hidden = true;
     festivalMapContent.hidden = true;
     moduleContent.hidden = true;
     headingAction.hidden = true;
 
-    if (pageName !== "map") {
+    // DEACTIVATE FESTIVAL MAP
+
+    if (
+        pageName !== "map" &&
+        typeof FestivalMap !== "undefined"
+    ) {
         FestivalMap.deactivate();
     }
+
+    // DEACTIVATE RESTAURANTS
+
+    if (
+        pageName !== "restaurants" &&
+        typeof Restaurants !== "undefined"
+    ) {
+        Restaurants.deactivate();
+    }
+
+    // OVERVIEW
 
     if (pageName === "overview") {
 
         overviewContent.hidden = false;
         headingAction.hidden = false;
 
-        FestivalMap.updateStats();
+        if (typeof FestivalMap !== "undefined") {
+            FestivalMap.updateStats();
+        }
 
         renderActivity();
 
-    } else if (pageName === "map") {
+    }
+
+    // FESTIVAL MAP
+
+    else if (pageName === "map") {
 
         festivalMapContent.hidden = false;
 
-        FestivalMap.init();
+        if (typeof FestivalMap !== "undefined") {
 
-    } else {
+            FestivalMap.init();
+
+        } else {
+
+            showToast("Festival Map could not be loaded.");
+
+            console.error("FestivalMap module is missing.");
+
+        }
+
+    }
+
+    // RESTAURANTS & BARS
+
+    else if (pageName === "restaurants") {
+
+        if (typeof Restaurants !== "undefined") {
+
+            Restaurants.init();
+
+        } else {
+
+            moduleContent.hidden = false;
+
+            moduleTitle.textContent = "Restaurants module unavailable";
+
+            showToast("Could not load Restaurants module.");
+
+            console.error(
+                "Restaurants module is missing. Check the restaurants.js script path."
+            );
+
+        }
+
+    }
+
+    // OTHER MODULES
+
+    else {
 
         moduleContent.hidden = false;
 
