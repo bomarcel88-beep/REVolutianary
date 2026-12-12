@@ -1,0 +1,1273 @@
+
+/* ==================================================
+   REVOLUTION — MOTION SYSTEM V3
+   Festival culture / Interactive experience
+
+   Header and hero remain untouched.
+   ================================================== */
+
+@property --frame-angle {
+    syntax: "<angle>";
+    initial-value: 0deg;
+    inherits: false;
+}
+
+
+/* ==================================================
+   01. COMMUNITY — LIVING FLAME
+   ================================================== */
+
+.community-section {
+    position: relative;
+    isolation: isolate;
+    overflow: hidden;
+}
+
+.community-section::before {
+    content: "";
+    position: absolute;
+    top: -100px;
+    left: -180px;
+    width: 650px;
+    height: 650px;
+    z-index: -1;
+    pointer-events: none;
+
+    background: radial-gradient(
+        ellipse,
+        rgba(120, 57, 223, .18),
+        rgba(104, 21, 203, .06) 45%,
+        transparent 70%
+    );
+
+    filter: blur(40px);
+
+    animation: communityAmbient
+        9s ease-in-out infinite alternate;
+}
+
+.community-content h2 span {
+    position: relative;
+    display: inline-block;
+    isolation: isolate;
+
+    color: #c9a5ff;
+
+    animation: livingFlame
+        4.5s ease-in-out infinite;
+}
+
+.community-content h2 span::before {
+    content: "";
+    position: absolute;
+    left: 3%;
+    right: 3%;
+    bottom: 0;
+    height: 75%;
+    z-index: -1;
+    pointer-events: none;
+
+    background: radial-gradient(
+        ellipse at bottom,
+        rgba(147, 51, 234, .35),
+        transparent 75%
+    );
+
+    filter: blur(22px);
+
+    animation: flameRise
+        5s ease-in-out infinite;
+}
+
+@keyframes livingFlame {
+
+    0%, 100% {
+        color: #c9a5ff;
+
+        text-shadow:
+            0 0 5px #be82ff40,
+            0 -3px 12px #9333ea60,
+            0 -8px 25px #6815cb40;
+    }
+
+    20% {
+        color: #dfc7ff;
+
+        text-shadow:
+            0 0 10px #dcb4ff70,
+            0 -6px 20px #9333ea80,
+            0 -15px 38px #6815cb60;
+    }
+
+    45% {
+        color: #bd94ff;
+
+        text-shadow:
+            0 0 4px #be82ff30,
+            0 -2px 10px #9333ea40,
+            0 -6px 20px #6815cb30;
+    }
+
+    70% {
+        color: #d7baff;
+
+        text-shadow:
+            0 0 8px #dcb4ff60,
+            0 -7px 22px #9333ea70,
+            0 -18px 42px #6815cb50;
+    }
+
+    85% {
+        color: #c9a5ff;
+
+        text-shadow:
+            0 0 6px #be82ff40,
+            0 -4px 15px #9333ea50,
+            0 -10px 28px #6815cb40;
+    }
+
+}
+
+@keyframes flameRise {
+
+    0%, 100% {
+        opacity: .4;
+        transform: translateY(4px) scale(.95);
+    }
+
+    50% {
+        opacity: .85;
+        transform: translateY(-12px) scale(1.08);
+    }
+
+}
+
+@keyframes communityAmbient {
+
+    from {
+        opacity: .5;
+        transform: translate(-20px, 30px);
+    }
+
+    to {
+        opacity: 1;
+        transform: translate(60px, -20px);
+    }
+
+}
+
+
+/* ==================================================
+   02. COMMUNITY — ANIMATED PHOTO FRAME
+   ================================================== */
+
+.community-visual {
+    position: relative;
+    isolation: isolate;
+
+    overflow: hidden;
+    border-radius: 9px;
+
+    background: #30243c;
+
+    box-shadow:
+        0 0 25px rgba(120, 57, 223, .12),
+        0 18px 45px rgba(0, 0, 0, .22);
+}
+
+/* Rotating light behind the photograph */
+
+.community-visual::before {
+    content: "";
+    position: absolute;
+    inset: -100%;
+    z-index: -1;
+    pointer-events: none;
+
+    background: conic-gradient(
+        from 0deg,
+
+        transparent 0deg,
+        transparent 80deg,
+
+        #58338a 110deg,
+        #9c68ef 145deg,
+        #eadcff 165deg,
+
+        #9c68ef 180deg,
+        transparent 210deg,
+
+        transparent 270deg,
+        #7839df 310deg,
+        #c9a5ff 325deg,
+
+        transparent 350deg
+    );
+
+    animation: frameOrbit
+        6s linear infinite;
+}
+
+/* Subtle secondary illuminated outline */
+
+.community-visual::after {
+    content: "";
+    position: absolute;
+    inset: 0;
+    z-index: 4;
+    pointer-events: none;
+
+    border: 1px solid #c9a5ff30;
+    border-radius: inherit;
+
+    animation: frameBreathing
+        5s ease-in-out infinite;
+}
+
+/* The photograph stays inside the frame */
+
+.community-photo {
+    position: absolute;
+    inset: 2px;
+
+    overflow: hidden;
+    border-radius: 7px;
+
+    background-size: 105%;
+    background-position: center;
+
+    animation: communityPhotoMotion
+        24s ease-in-out infinite alternate;
+}
+
+/* Soft reflection across the photo */
+
+.community-photo::after {
+    content: "";
+    position: absolute;
+    inset: 0;
+    pointer-events: none;
+
+    background: linear-gradient(
+        115deg,
+        transparent 25%,
+        rgba(255, 255, 255, .035) 48%,
+        rgba(255, 255, 255, .08) 50%,
+        transparent 70%
+    );
+
+    transform: translateX(-120%);
+
+    animation: photoReflection
+        14s ease-in-out infinite;
+}
+
+.photo-caption {
+    bottom: 2px;
+    left: 2px;
+    right: 2px;
+    z-index: 3;
+
+    border-radius: 0 0 7px 7px;
+
+    background: #101012c9;
+    backdrop-filter: blur(8px);
+}
+
+@keyframes frameOrbit {
+
+    to {
+        transform: rotate(360deg);
+    }
+
+}
+
+@keyframes frameBreathing {
+
+    0%, 100% {
+        border-color: #c9a5ff20;
+
+        box-shadow:
+            inset 0 0 8px #7839df10;
+    }
+
+    50% {
+        border-color: #c9a5ff70;
+
+        box-shadow:
+            inset 0 0 15px #7839df20;
+    }
+
+}
+
+@keyframes communityPhotoMotion {
+
+    from {
+        background-size: 105%;
+        background-position: 50% 50%;
+    }
+
+    to {
+        background-size: 113%;
+        background-position: 53% 48%;
+    }
+
+}
+
+@keyframes photoReflection {
+
+    0%, 65% {
+        transform: translateX(-120%);
+    }
+
+    85%, 100% {
+        transform: translateX(120%);
+    }
+
+}
+
+
+/* ==================================================
+   03. QUICK ACCESS — INTERACTIVE CARDS
+   ================================================== */
+
+.quick-card {
+    position: relative;
+    isolation: isolate;
+    overflow: hidden;
+
+    transform:
+        perspective(900px)
+        rotateX(var(--tilt-x, 0deg))
+        rotateY(var(--tilt-y, 0deg))
+        translateY(var(--lift, 0px));
+
+    transition:
+        transform .25s ease,
+        border-color .25s ease,
+        background .25s ease,
+        box-shadow .25s ease;
+}
+
+/* Light follows the cursor */
+
+.quick-card::before {
+    content: "";
+    position: absolute;
+    inset: 0;
+    z-index: -1;
+    pointer-events: none;
+
+    background: radial-gradient(
+        220px circle at
+        var(--pointer-x, 50%)
+        var(--pointer-y, 50%),
+
+        rgba(156, 104, 239, .13),
+        transparent 75%
+    );
+
+    opacity: 0;
+    transition: opacity .3s ease;
+}
+
+.quick-icon {
+    transition:
+        transform .35s ease,
+        background .25s ease,
+        color .25s ease;
+}
+
+.quick-arrow {
+    transition:
+        transform .25s ease,
+        color .25s ease;
+}
+
+@media (hover: hover) and (pointer: fine) {
+
+    .quick-card:hover {
+        --lift: -5px;
+
+        border-color: #76539b;
+
+        box-shadow:
+            0 14px 30px #00000030,
+            0 0 15px #7839df0c;
+    }
+
+    .quick-card:hover::before {
+        opacity: 1;
+    }
+
+    .quick-card:hover .quick-icon {
+        transform: translateY(-3px) rotate(-5deg);
+        background: #362746;
+        color: #e0c8ff;
+    }
+
+    .quick-card:hover .quick-arrow {
+        transform: translate(3px, -3px);
+        color: #c9a5ff;
+    }
+
+}
+
+.quick-card:active {
+    transform: scale(.98);
+}
+
+
+/* ==================================================
+   04. EXPERIENCE — CINEMATIC CARDS
+   ================================================== */
+
+.experience-card {
+    transform:
+        perspective(1200px)
+        rotateX(var(--tilt-x, 0deg))
+        rotateY(var(--tilt-y, 0deg));
+
+    transition:
+        transform .3s ease,
+        border-color .3s ease,
+        box-shadow .3s ease;
+}
+
+.experience-image {
+    transition:
+        transform .8s cubic-bezier(.2, .65, .3, 1),
+        filter .5s ease;
+}
+
+.experience-content {
+    transition: transform .4s ease;
+}
+
+.experience-link svg {
+    transition: transform .3s ease;
+}
+
+.experience-tag {
+    transition:
+        background .3s ease,
+        border-color .3s ease;
+}
+
+/* Animated bottom accent */
+
+.experience-card::after {
+    content: "";
+    position: absolute;
+    left: 0;
+    bottom: 0;
+    height: 2px;
+    width: 100%;
+    pointer-events: none;
+
+    background: linear-gradient(
+        90deg,
+        transparent,
+        #bda0f4,
+        transparent
+    );
+
+    transform: scaleX(0);
+    transition: transform .5s ease;
+}
+
+@media (hover: hover) and (pointer: fine) {
+
+    .experience-card:hover {
+        border-color: #a68bbf;
+
+        box-shadow:
+            0 15px 35px #00000030;
+    }
+
+    .experience-card:hover .experience-image {
+        transform: scale(1.065);
+        filter: brightness(1.08);
+    }
+
+    .experience-card:hover .experience-content {
+        transform: translateY(-7px);
+    }
+
+    .experience-card:hover .experience-link svg {
+        transform: translate(4px, -4px);
+    }
+
+    .experience-card:hover .experience-tag {
+        background: #292131bb;
+        border-color: #bda0f480;
+    }
+
+    .experience-card:hover::after {
+        transform: scaleX(1);
+    }
+
+}
+
+.experience-card:active {
+    transform: scale(.99);
+}
+
+
+/* ==================================================
+   05. SECTION HEADINGS
+   ================================================== */
+
+.quick-access .section-heading,
+.explore-section .section-heading {
+    position: relative;
+}
+
+.quick-access .section-heading h2,
+.explore-section .section-heading h2 {
+    position: relative;
+    width: fit-content;
+}
+
+/* A small underline appears on scroll */
+
+.quick-access .section-heading h2::after,
+.explore-section .section-heading h2::after {
+    content: "";
+    position: absolute;
+    left: 0;
+    bottom: -9px;
+
+    width: 38px;
+    height: 2px;
+
+    background: #9c68ef;
+
+    transform: scaleX(0);
+    transform-origin: left;
+
+    transition: transform .8s ease .2s;
+}
+
+.section-heading.motion-visible h2::after {
+    transform: scaleX(1);
+}
+
+
+/* ==================================================
+   06. COMMUNITY — FEATURE ITEMS
+   ================================================== */
+
+.community-features > div {
+    position: relative;
+
+    transition:
+        color .25s ease,
+        transform .25s ease;
+}
+
+.community-features svg {
+    transition: transform .3s ease;
+}
+
+@media (hover: hover) {
+
+    .community-features > div:hover {
+        color: #f5f4f2;
+        transform: translateX(5px);
+    }
+
+    .community-features > div:hover svg {
+        transform: scale(1.12);
+    }
+
+}
+
+
+/* ==================================================
+   07. REV ARCADE — FLOATING CONTROLLER
+   ================================================== */
+
+.arcade-banner {
+    position: relative;
+    isolation: isolate;
+    overflow: hidden;
+}
+
+/* Ambient purple light */
+
+.arcade-banner::before {
+    content: "";
+    position: absolute;
+    right: -80px;
+    top: -100px;
+
+    width: 480px;
+    height: 480px;
+    z-index: -1;
+    pointer-events: none;
+
+    background: radial-gradient(
+        circle,
+        rgba(147, 51, 234, .17),
+        transparent 65%
+    );
+
+    animation: arcadeAmbient
+        7s ease-in-out infinite;
+}
+
+/* Subtle grid texture */
+
+.arcade-banner::after {
+    content: "";
+    position: absolute;
+    top: 0;
+    bottom: 0;
+    right: 0;
+    width: 55%;
+    z-index: -1;
+    pointer-events: none;
+
+    background-image:
+        linear-gradient(
+            #bda0f408 1px,
+            transparent 1px
+        ),
+        linear-gradient(
+            90deg,
+            #bda0f408 1px,
+            transparent 1px
+        );
+
+    background-size: 28px 28px;
+
+    mask-image: linear-gradient(
+        90deg,
+        transparent,
+        black
+    );
+}
+
+.arcade-decoration {
+    position: relative;
+}
+
+.arcade-symbol {
+    position: relative;
+    isolation: isolate;
+    overflow: hidden;
+
+    animation: arcadeFloat
+        5.5s ease-in-out infinite;
+
+    box-shadow:
+        0 18px 30px #00000030,
+        0 0 25px #7839df10;
+}
+
+.arcade-symbol::before {
+    content: "";
+    position: absolute;
+    inset: 0;
+    z-index: -1;
+    pointer-events: none;
+
+    background: linear-gradient(
+        125deg,
+        transparent 20%,
+        #ffffff0d 50%,
+        transparent 80%
+    );
+
+    transform: translateX(-120%);
+
+    animation: controllerReflection
+        8s ease-in-out infinite;
+}
+
+.arcade-symbol svg {
+    animation: controllerGlow
+        5.5s ease-in-out infinite;
+}
+
+@keyframes arcadeFloat {
+
+    0%, 100% {
+        transform:
+            translateY(0)
+            rotate(-8deg);
+    }
+
+    50% {
+        transform:
+            translateY(-13px)
+            rotate(-3deg);
+    }
+
+}
+
+@keyframes arcadeAmbient {
+
+    0%, 100% {
+        opacity: .5;
+        transform: scale(.9);
+    }
+
+    50% {
+        opacity: 1;
+        transform: scale(1.12);
+    }
+
+}
+
+@keyframes controllerGlow {
+
+    0%, 100% {
+        color: #bda0f4;
+        filter: drop-shadow(0 0 3px #9333ea30);
+    }
+
+    50% {
+        color: #e0c8ff;
+        filter: drop-shadow(0 0 10px #9333ea70);
+    }
+
+}
+
+@keyframes controllerReflection {
+
+    0%, 55% {
+        transform: translateX(-120%);
+    }
+
+    80%, 100% {
+        transform: translateX(120%);
+    }
+
+}
+
+
+/* ==================================================
+   08. REV AI — SIGNAL ANIMATION
+   ================================================== */
+
+.ai-card {
+    position: relative;
+    isolation: isolate;
+    overflow: hidden;
+
+    transition:
+        border-color .3s ease,
+        background .3s ease,
+        transform .3s ease;
+}
+
+.ai-card::before {
+    content: "";
+    position: absolute;
+    inset: 0;
+    z-index: -1;
+    pointer-events: none;
+
+    background: radial-gradient(
+        350px circle at
+        var(--pointer-x, 0%)
+        var(--pointer-y, 50%),
+
+        rgba(147, 51, 234, .12),
+        transparent 75%
+    );
+
+    opacity: 0;
+    transition: opacity .3s ease;
+}
+
+.ai-icon {
+    position: relative;
+    isolation: isolate;
+}
+
+.ai-icon::before,
+.ai-icon::after {
+    content: "";
+    position: absolute;
+    inset: 0;
+    pointer-events: none;
+
+    border: 1px solid #bda0f4;
+    border-radius: inherit;
+
+    animation: aiSignal
+        4s ease-out infinite;
+}
+
+.ai-icon::after {
+    animation-delay: 2s;
+}
+
+.ai-icon svg {
+    animation: aiGlow
+        4s ease-in-out infinite;
+}
+
+.ai-arrow {
+    transition:
+        transform .25s ease,
+        background .25s ease,
+        border-color .25s ease;
+}
+
+@media (hover: hover) {
+
+    .ai-card:hover {
+        border-color: #76539b;
+        transform: translateY(-2px);
+    }
+
+    .ai-card:hover::before {
+        opacity: 1;
+    }
+
+    .ai-card:hover .ai-arrow {
+        transform: translate(2px, -2px);
+        background: #362746;
+        border-color: #76539b;
+    }
+
+}
+
+@keyframes aiSignal {
+
+    0% {
+        opacity: .45;
+        transform: scale(1);
+    }
+
+    75%, 100% {
+        opacity: 0;
+        transform: scale(1.4);
+    }
+
+}
+
+@keyframes aiGlow {
+
+    0%, 100% {
+        filter: drop-shadow(0 0 2px #9333ea30);
+    }
+
+    50% {
+        filter: drop-shadow(0 0 8px #9333ea80);
+    }
+
+}
+
+
+/* ==================================================
+   09. JOIN — EDITORIAL TEXT REFLECTION
+   ================================================== */
+
+.join-section {
+    position: relative;
+    isolation: isolate;
+    overflow: hidden;
+}
+
+.join-section::before {
+    content: "";
+    position: absolute;
+    bottom: -250px;
+    left: 50%;
+
+    width: 850px;
+    height: 500px;
+    z-index: -1;
+    pointer-events: none;
+
+    background: radial-gradient(
+        ellipse,
+        rgba(104, 21, 203, .18),
+        transparent 70%
+    );
+
+    animation: joinAmbient
+        10s ease-in-out infinite alternate;
+}
+
+.join-content h2 {
+    color: #f5f4f2;
+}
+
+@supports (background-clip: text) or
+          (-webkit-background-clip: text) {
+
+    .join-content h2 {
+
+        background: linear-gradient(
+            110deg,
+
+            #f5f4f2 35%,
+            #f5f4f2 43%,
+            #d2b2ff 50%,
+            #f5f4f2 57%,
+            #f5f4f2 65%
+        );
+
+        background-size: 250% 100%;
+
+        background-clip: text;
+        -webkit-background-clip: text;
+        -webkit-text-fill-color: transparent;
+
+        animation: textReflection
+            10s linear infinite;
+    }
+
+    .join-content h2 span {
+        -webkit-text-fill-color: #bda0f4;
+    }
+
+}
+
+@keyframes joinAmbient {
+
+    from {
+        opacity: .5;
+
+        transform:
+            translateX(-50%)
+            scale(.9);
+    }
+
+    to {
+        opacity: 1;
+
+        transform:
+            translateX(-50%)
+            scale(1.15);
+    }
+
+}
+
+@keyframes textReflection {
+
+    0% {
+        background-position: 100% center;
+    }
+
+    40%, 100% {
+        background-position: -100% center;
+    }
+
+}
+
+
+/* ==================================================
+   10. BUTTON MICROINTERACTIONS
+
+   Hero and header buttons excluded.
+   ================================================== */
+
+.community-section .primary-button,
+.arcade-section .primary-button,
+.join-section .primary-button {
+    position: relative;
+    isolation: isolate;
+    overflow: hidden;
+
+    transition:
+        background .25s ease,
+        transform .25s ease,
+        box-shadow .25s ease;
+}
+
+.community-section .primary-button::after,
+.arcade-section .primary-button::after,
+.join-section .primary-button::after {
+    content: "";
+    position: absolute;
+    inset: 0;
+    pointer-events: none;
+
+    background: linear-gradient(
+        110deg,
+        transparent 20%,
+        rgba(255, 255, 255, .15) 50%,
+        transparent 80%
+    );
+
+    transform: translateX(-120%);
+    transition: transform .7s ease;
+}
+
+.community-section .primary-button svg,
+.arcade-section .primary-button svg,
+.join-section .primary-button svg {
+    transition: transform .25s ease;
+}
+
+@media (hover: hover) {
+
+    .community-section .primary-button:hover,
+    .arcade-section .primary-button:hover,
+    .join-section .primary-button:hover {
+
+        transform: translateY(-2px);
+
+        box-shadow:
+            0 8px 20px #7839df30;
+    }
+
+    .community-section .primary-button:hover::after,
+    .arcade-section .primary-button:hover::after,
+    .join-section .primary-button:hover::after {
+        transform: translateX(120%);
+    }
+
+    .community-section .primary-button:hover svg,
+    .arcade-section .primary-button:hover svg,
+    .join-section .primary-button:hover svg {
+        transform: translate(2px, -2px);
+    }
+
+}
+
+.community-section .primary-button:active,
+.arcade-section .primary-button:active,
+.join-section .primary-button:active {
+    transform: scale(.98);
+}
+
+/* Click ripple */
+
+.motion-ripple {
+    position: absolute;
+    z-index: 5;
+    pointer-events: none;
+
+    width: 10px;
+    height: 10px;
+
+    border-radius: 50%;
+    background: #ffffff25;
+
+    transform: translate(-50%, -50%);
+
+    animation: buttonRipple
+        .65s ease-out forwards;
+}
+
+@keyframes buttonRipple {
+
+    from {
+        opacity: .6;
+
+        transform:
+            translate(-50%, -50%)
+            scale(1);
+    }
+
+    to {
+        opacity: 0;
+
+        transform:
+            translate(-50%, -50%)
+            scale(var(--ripple-scale, 35));
+    }
+
+}
+
+
+/* ==================================================
+   11. SCROLL REVEAL
+   ================================================== */
+
+.motion-reveal {
+    opacity: 0;
+    translate: 0 24px;
+
+    transition:
+        opacity .65s ease,
+        translate .65s cubic-bezier(.22, 1, .36, 1);
+
+    transition-delay: var(--motion-delay, 0ms);
+}
+
+.motion-reveal.motion-visible {
+    opacity: 1;
+    translate: 0 0;
+}
+
+/* Avoid duplicate reveal effects from script.js */
+
+.motion-managed.reveal-pending {
+    transform: none;
+}
+
+.motion-managed.motion-visible {
+    opacity: 1;
+}
+
+
+/* ==================================================
+   12. COUNTDOWN
+   ================================================== */
+
+.countdown-unit strong {
+    display: inline-block;
+}
+
+.countdown-unit strong.motion-tick {
+    animation: countdownTick
+        .35s ease;
+}
+
+@keyframes countdownTick {
+
+    0% {
+        opacity: .5;
+        transform: translateY(-5px);
+    }
+
+    100% {
+        opacity: 1;
+        transform: translateY(0);
+    }
+
+}
+
+
+/* ==================================================
+   13. PAUSE OFFSCREEN ANIMATIONS
+   ================================================== */
+
+.motion-paused,
+.motion-paused *,
+.motion-paused::before,
+.motion-paused::after,
+.motion-paused *::before,
+.motion-paused *::after {
+
+    animation-play-state: paused !important;
+}
+
+
+/* ==================================================
+   14. MOBILE OPTIMIZATION
+   ================================================== */
+
+@media (max-width: 600px) {
+
+    .community-section::before {
+        width: 350px;
+        height: 350px;
+        left: -100px;
+
+        filter: blur(25px);
+    }
+
+    .community-content h2 span::before {
+        filter: blur(12px);
+    }
+
+    .community-visual::before {
+        animation-duration: 8s;
+    }
+
+    .community-photo {
+        background-size: cover;
+        animation: none;
+    }
+
+    .community-photo::after {
+        animation-duration: 18s;
+    }
+
+    .arcade-banner::before {
+        width: 300px;
+        height: 300px;
+    }
+
+    .arcade-decoration {
+        position: absolute;
+    }
+
+    .arcade-symbol {
+        animation-duration: 6s;
+    }
+
+    .motion-reveal {
+        translate: 0 14px;
+        transition-duration: .5s;
+    }
+
+    .quick-card,
+    .experience-card {
+        --tilt-x: 0deg !important;
+        --tilt-y: 0deg !important;
+    }
+
+}
+
+
+/* ==================================================
+   15. ACCESSIBILITY
+   ================================================== */
+
+@media (prefers-reduced-motion: reduce) {
+
+    .community-section::before,
+    .community-content h2 span,
+    .community-content h2 span::before,
+    .community-visual::before,
+    .community-visual::after,
+    .community-photo,
+    .community-photo::after,
+    .arcade-banner::before,
+    .arcade-symbol,
+    .arcade-symbol::before,
+    .arcade-symbol svg,
+    .ai-icon::before,
+    .ai-icon::after,
+    .ai-icon svg,
+    .join-section::before,
+    .join-content h2,
+    .countdown-unit strong {
+
+        animation: none !important;
+    }
+
+    .community-photo {
+        background-size: cover;
+    }
+
+    .motion-reveal {
+        opacity: 1 !important;
+        translate: none !important;
+        transition: none !important;
+    }
+
+    .quick-card,
+    .experience-card,
+    .ai-card,
+    .experience-image,
+    .experience-content {
+
+        transform: none !important;
+    }
+
+    .motion-ripple {
+        display: none;
+    }
+
+    .join-content h2 {
+        background: none;
+        -webkit-text-fill-color: #f5f4f2;
+    }
+
+    .section-heading h2::after {
+        transform: scaleX(1);
+    }
+
+}

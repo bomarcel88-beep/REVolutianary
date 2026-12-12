@@ -1,0 +1,1206 @@
+
+/* ==========================================
+   REVOLUTION — FESTIVAL MAP
+   ========================================== */
+
+:root {
+    --map-background: #302047;
+    --map-surface: #422b5c;
+    --map-purple: #a855f7;
+    --map-pink: #e879d4;
+    --map-blue: #818cf8;
+    --map-text: #fcf7ff;
+    --map-muted: #d0bbdf;
+    --map-border: rgba(216, 180, 254, .22);
+}
+
+body {
+    color: var(--map-text);
+
+    background:
+        radial-gradient(
+            ellipse at 0% 15%,
+            rgba(168, 85, 247, .18),
+            transparent 45%
+        ),
+        radial-gradient(
+            ellipse at 100% 70%,
+            rgba(96, 165, 250, .15),
+            transparent 50%
+        ),
+        linear-gradient(
+            145deg,
+            #38224f,
+            #292040,
+            #432653
+        );
+
+    min-height: 100vh;
+}
+
+.header,
+.header.scrolled {
+    background: rgba(48, 30, 71, .94);
+    border-bottom: 1px solid var(--map-border);
+    backdrop-filter: blur(20px);
+}
+
+/* PAGE */
+
+.festival-map-page {
+    padding:
+        calc(var(--header-height, 76px) + 30px)
+        0 45px;
+
+    min-height: 100svh;
+}
+
+.festival-map-container {
+    width: min(1500px, calc(100% - 64px));
+    margin: 0 auto;
+}
+
+/* ==========================================
+   HERO
+   ========================================== */
+
+.map-hero {
+    position: relative;
+    isolation: isolate;
+    overflow: hidden;
+
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+
+    min-height: 200px;
+    padding: 35px 40px;
+
+    background:
+        radial-gradient(
+            ellipse at 90% 0%,
+            rgba(255, 185, 235, .65),
+            transparent 55%
+        ),
+        radial-gradient(
+            ellipse at 0% 100%,
+            rgba(100, 140, 255, .75),
+            transparent 60%
+        ),
+        linear-gradient(
+            120deg,
+            #7035d5,
+            #ad48d9,
+            #7844ef
+        );
+
+    background-size: 140% 140%;
+
+    border: 1px solid rgba(255,255,255,.25);
+    border-radius: 12px;
+
+    box-shadow:
+        0 15px 40px rgba(168,85,247,.2);
+
+    animation:
+        mapFade .6s ease both,
+        mapGradient 14s ease-in-out infinite alternate;
+}
+
+.map-hero-content {
+    position: relative;
+    z-index: 2;
+}
+
+.map-kicker {
+    color: #e6caff;
+
+    font-size: 10px;
+    font-weight: 600;
+    letter-spacing: 2px;
+}
+
+.map-hero h1 {
+    margin: 13px 0;
+
+    font-family: "Space Grotesk", sans-serif;
+    font-size: clamp(32px, 5vw, 65px);
+
+    line-height: 1;
+    letter-spacing: -2px;
+}
+
+.map-hero h1 span {
+    color: #f5d0fe;
+}
+
+.map-hero p {
+    color: #f8eaff;
+    font-size: 14px;
+    line-height: 1.7;
+}
+
+.map-hero-symbol {
+    position: absolute;
+
+    right: 6%;
+    top: 50%;
+
+    transform: translateY(-50%) rotate(-12deg);
+
+    color: rgba(255,255,255,.24);
+
+    pointer-events: none;
+}
+
+.map-hero-symbol svg {
+    width: 160px;
+    height: 160px;
+
+    stroke-width: 1;
+
+    filter: drop-shadow(
+        0 0 20px rgba(255,255,255,.2)
+    );
+}
+
+/* ==========================================
+   FILTERS
+   ========================================== */
+
+.map-toolbar {
+    margin: 24px 0 18px;
+}
+
+.map-filters {
+    display: flex;
+    align-items: center;
+    gap: 9px;
+
+    overflow-x: auto;
+
+    padding: 3px 0 8px;
+
+    scrollbar-width: thin;
+    scrollbar-color: #a855f7 transparent;
+}
+
+.map-filter {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 8px;
+
+    min-height: 44px;
+    padding: 11px 17px;
+
+    background: linear-gradient(
+        135deg,
+        rgba(192,132,252,.16),
+        rgba(129,140,248,.08)
+    );
+
+    border: 1px solid var(--map-border);
+    border-radius: 7px;
+
+    color: #e6d1f6;
+
+    font-family: inherit;
+    font-size: 12px;
+    font-weight: 500;
+
+    white-space: nowrap;
+    cursor: pointer;
+
+    transition:
+        background .2s ease,
+        border-color .2s ease,
+        transform .2s ease;
+}
+
+.map-filter svg {
+    width: 16px;
+    height: 16px;
+}
+
+.map-filter.active {
+    background: linear-gradient(
+        115deg,
+        #8745e8,
+        #bb56df
+    );
+
+    border-color: #c084fc;
+    color: white;
+
+    box-shadow:
+        0 4px 15px rgba(168,85,247,.2);
+}
+
+.map-filter:hover {
+    border-color: #c084fc;
+}
+
+.map-filter:active {
+    transform: scale(.96);
+}
+
+/* ==========================================
+   MAP WORKSPACE
+   ========================================== */
+
+.map-workspace {
+    display: grid;
+
+    grid-template-columns:
+        minmax(0, 1fr) 320px;
+
+    gap: 16px;
+
+    animation: mapFade .7s ease both;
+}
+
+.map-frame {
+    position: relative;
+    isolation: isolate;
+    overflow: hidden;
+
+    height: clamp(480px, 65vh, 750px);
+
+    background: #28283b;
+
+    border: 1px solid rgba(192,132,252,.4);
+    border-radius: 12px;
+
+    box-shadow:
+        0 12px 35px rgba(20,10,40,.2),
+        0 0 25px rgba(168,85,247,.08);
+}
+
+#festival-map {
+    position: absolute;
+    inset: 0;
+
+    width: 100%;
+    height: 100%;
+}
+
+.maplibregl-canvas {
+    outline: none;
+}
+
+.maplibregl-ctrl-attrib {
+    font-size: 10px;
+}
+
+/* LOADING */
+
+.map-loading {
+    position: absolute;
+    inset: 0;
+    z-index: 10;
+
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+
+    gap: 18px;
+    padding: 25px;
+
+    background: linear-gradient(
+        145deg,
+        #42265f,
+        #302047
+    );
+
+    color: #e6d1f6;
+
+    text-align: center;
+    font-size: 13px;
+}
+
+.map-loading[hidden] {
+    display: none;
+}
+
+.map-spinner {
+    width: 38px;
+    height: 38px;
+
+    border: 3px solid rgba(255,255,255,.12);
+    border-top-color: #d8b4fe;
+    border-radius: 50%;
+
+    animation: mapSpin .9s linear infinite;
+}
+
+/* FESTIVAL LABEL */
+
+.map-area-label {
+    position: absolute;
+    z-index: 2;
+
+    top: 15px;
+    left: 15px;
+
+    display: flex;
+    align-items: center;
+    gap: 8px;
+
+    padding: 10px 12px;
+
+    background: rgba(44,29,65,.9);
+
+    border: 1px solid var(--map-border);
+    border-radius: 6px;
+
+    color: #e9d5ff;
+
+    font-size: 10px;
+    font-weight: 600;
+    letter-spacing: 1px;
+
+    pointer-events: none;
+}
+
+.area-dot {
+    width: 7px;
+    height: 7px;
+
+    border-radius: 50%;
+    background: #c084fc;
+
+    box-shadow: 0 0 10px #c084fc;
+}
+
+/* ==========================================
+   MAP CONTROLS
+   ========================================== */
+
+.map-controls {
+    position: absolute;
+    z-index: 3;
+
+    right: 15px;
+    bottom: 60px;
+
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+}
+
+.map-controls button {
+    display: grid;
+    place-items: center;
+
+    width: 44px;
+    height: 44px;
+
+    background: linear-gradient(
+        145deg,
+        #50376e,
+        #35254d
+    );
+
+    border: 1px solid rgba(216,180,254,.3);
+    border-radius: 8px;
+
+    color: white;
+    cursor: pointer;
+
+    box-shadow:
+        0 4px 12px rgba(0,0,0,.2);
+
+    transition:
+        background .2s ease,
+        transform .2s ease;
+}
+
+.map-controls button:hover,
+.map-controls button.active {
+    background: linear-gradient(
+        145deg,
+        #9451e8,
+        #b653dc
+    );
+}
+
+.map-controls button:active {
+    transform: scale(.92);
+}
+
+.map-controls button svg {
+    width: 20px;
+    height: 20px;
+}
+
+.map-controls button span {
+    font-size: 13px;
+    font-weight: 700;
+}
+
+/* MAP STATUS */
+
+.map-status {
+    position: absolute;
+    z-index: 2;
+
+    left: 15px;
+    bottom: 30px;
+
+    display: flex;
+    align-items: center;
+    gap: 8px;
+
+    max-width: calc(100% - 90px);
+    padding: 10px 12px;
+
+    background: rgba(44,29,65,.94);
+
+    border: 1px solid var(--map-border);
+    border-radius: 6px;
+
+    color: #e6d1f6;
+
+    font-size: 11px;
+    line-height: 1.5;
+
+    pointer-events: none;
+}
+
+.map-status svg {
+    flex-shrink: 0;
+    width: 15px;
+    height: 15px;
+    color: #c084fc;
+}
+
+/* ==========================================
+   MAP MARKERS
+   ========================================== */
+
+.festival-marker {
+    position: relative;
+
+    display: grid;
+    place-items: center;
+
+    width: 38px;
+    height: 38px;
+
+    padding: 0;
+
+    background: var(--marker-color, #a855f7);
+
+    border: 2px solid rgba(255,255,255,.85);
+    border-radius: 11px;
+
+    color: #211332;
+
+    box-shadow:
+        0 3px 12px rgba(0,0,0,.3),
+        0 0 15px var(--marker-glow);
+
+    cursor: pointer;
+}
+
+.festival-marker svg {
+    width: 19px;
+    height: 19px;
+    stroke-width: 2;
+}
+
+.festival-marker.selected {
+    outline: 3px solid #fff;
+    outline-offset: 3px;
+}
+
+.marker-label {
+    position: absolute;
+
+    top: calc(100% + 6px);
+    left: 50%;
+
+    transform: translateX(-50%);
+
+    max-width: 150px;
+    padding: 4px 7px;
+
+    overflow: hidden;
+    text-overflow: ellipsis;
+
+    background: rgba(35,25,50,.94);
+    border: 1px solid rgba(255,255,255,.15);
+    border-radius: 4px;
+
+    color: white;
+
+    font-size: 10px;
+    font-weight: 600;
+
+    white-space: nowrap;
+
+    pointer-events: none;
+}
+
+.festival-marker:hover {
+    filter: brightness(1.2);
+}
+
+.festival-marker:focus-visible {
+    outline: 3px solid white;
+    outline-offset: 4px;
+}
+
+/* ==========================================
+   USER LOCATION
+   ========================================== */
+
+.user-position {
+    position: relative;
+
+    width: 20px;
+    height: 20px;
+
+    background: #38bdf8;
+
+    border: 3px solid white;
+    border-radius: 50%;
+
+    box-shadow:
+        0 0 0 9px rgba(56,189,248,.22),
+        0 0 20px rgba(56,189,248,.6);
+}
+
+.user-position::before {
+    content: "";
+
+    position: absolute;
+    inset: -10px;
+
+    border: 2px solid rgba(56,189,248,.5);
+    border-radius: 50%;
+
+    animation: locationPulse 2.5s ease-out infinite;
+}
+
+.user-position span {
+    position: absolute;
+
+    top: 26px;
+    left: 50%;
+
+    transform: translateX(-50%);
+
+    padding: 4px 8px;
+
+    background: #28547c;
+    border-radius: 4px;
+
+    color: white;
+    font-size: 10px;
+    font-weight: 600;
+}
+
+/* ==========================================
+   INFORMATION PANEL
+   ========================================== */
+
+.map-information {
+    position: relative;
+    overflow: hidden;
+
+    display: flex;
+    flex-direction: column;
+
+    min-width: 0;
+    height: clamp(480px, 65vh, 750px);
+
+    background: linear-gradient(
+        155deg,
+        #51346f,
+        #35264e
+    );
+
+    border: 1px solid var(--map-border);
+    border-radius: 12px;
+}
+
+.map-information-header {
+    padding: 23px 20px 15px;
+}
+
+.map-information-header h2 {
+    margin: 10px 0;
+
+    font-family: "Space Grotesk", sans-serif;
+    font-size: 25px;
+    letter-spacing: -.8px;
+}
+
+.map-information-header p {
+    color: var(--map-muted);
+    font-size: 12px;
+    line-height: 1.6;
+}
+
+.map-search {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+
+    margin: 0 16px 15px;
+    padding: 0 12px;
+
+    min-height: 44px;
+
+    background: rgba(255,255,255,.06);
+
+    border: 1px solid var(--map-border);
+    border-radius: 7px;
+}
+
+.map-search svg {
+    width: 17px;
+    flex-shrink: 0;
+    color: #d8b4fe;
+}
+
+.map-search input {
+    width: 100%;
+    min-width: 0;
+
+    background: transparent;
+    border: none;
+    outline: none;
+
+    color: white;
+
+    font-family: inherit;
+    font-size: 16px;
+}
+
+.map-search input::placeholder {
+    color: #c6afd9;
+    font-size: 12px;
+}
+
+.map-search:focus-within {
+    border-color: #c084fc;
+}
+
+/* LOCATION LIST */
+
+.location-list {
+    flex: 1;
+    overflow-y: auto;
+
+    padding: 0 12px 15px;
+
+    scrollbar-width: thin;
+    scrollbar-color: #a855f7 transparent;
+}
+
+.location-item {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+
+    width: 100%;
+    min-height: 70px;
+
+    margin-bottom: 7px;
+    padding: 11px;
+
+    background: rgba(255,255,255,.045);
+
+    border: 1px solid rgba(255,255,255,.08);
+    border-radius: 7px;
+
+    color: white;
+    text-align: left;
+    cursor: pointer;
+
+    transition:
+        background .2s ease,
+        border-color .2s ease;
+}
+
+.location-item:hover,
+.location-item.active {
+    background: rgba(192,132,252,.14);
+    border-color: rgba(192,132,252,.45);
+}
+
+.location-icon {
+    display: grid;
+    place-items: center;
+
+    width: 40px;
+    height: 40px;
+
+    flex-shrink: 0;
+
+    background: var(--location-background);
+    border: 1px solid var(--location-color);
+    border-radius: 8px;
+
+    color: var(--location-color);
+}
+
+.location-icon svg {
+    width: 19px;
+    height: 19px;
+}
+
+.location-item-text {
+    flex: 1;
+    min-width: 0;
+
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+}
+
+.location-item-text strong {
+    font-size: 13px;
+    overflow-wrap: anywhere;
+}
+
+.location-item-text small {
+    color: var(--map-muted);
+    font-size: 11px;
+}
+
+.location-arrow {
+    width: 15px;
+    flex-shrink: 0;
+    color: #c6afd9;
+}
+
+/* ==========================================
+   LOCATION DETAILS
+   ========================================== */
+
+.location-details {
+    position: absolute;
+    inset: 0;
+    z-index: 5;
+
+    overflow-y: auto;
+
+    padding: 25px 20px;
+
+    background:
+        radial-gradient(
+            ellipse at 100% 0%,
+            rgba(168,85,247,.2),
+            transparent 50%
+        ),
+        linear-gradient(
+            145deg,
+            #563674,
+            #35264e
+        );
+
+    animation: detailsEnter .3s ease both;
+}
+
+.location-details[hidden] {
+    display: none;
+}
+
+.details-close {
+    position: absolute;
+
+    top: 15px;
+    right: 15px;
+
+    display: grid;
+    place-items: center;
+
+    width: 36px;
+    height: 36px;
+
+    background: rgba(255,255,255,.08);
+
+    border: 1px solid var(--map-border);
+    border-radius: 7px;
+
+    color: white;
+    cursor: pointer;
+}
+
+.details-close svg {
+    width: 17px;
+}
+
+.details-category-icon {
+    display: grid;
+    place-items: center;
+
+    width: 60px;
+    height: 60px;
+
+    margin-bottom: 22px;
+
+    background: var(--location-background);
+    border: 1px solid var(--location-color);
+    border-radius: 13px;
+
+    color: var(--location-color);
+}
+
+.details-category-icon svg {
+    width: 28px;
+    height: 28px;
+}
+
+.location-details h2 {
+    margin: 12px 0;
+
+    font-family: "Space Grotesk", sans-serif;
+    font-size: 30px;
+    line-height: 1.1;
+
+    overflow-wrap: anywhere;
+}
+
+.location-details p {
+    color: var(--map-muted);
+
+    font-size: 13px;
+    line-height: 1.8;
+}
+
+.details-tag {
+    display: inline-flex;
+
+    margin: 15px 0;
+    padding: 8px 11px;
+
+    background: rgba(52,211,153,.1);
+    border: 1px solid rgba(52,211,153,.25);
+    border-radius: 5px;
+
+    color: #86efac;
+
+    font-size: 11px;
+}
+
+.details-button {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 9px;
+
+    width: 100%;
+    min-height: 45px;
+
+    margin-top: 20px;
+    padding: 12px;
+
+    background: linear-gradient(
+        115deg,
+        #8b45e7,
+        #b753df
+    );
+
+    border: 1px solid rgba(255,255,255,.15);
+    border-radius: 7px;
+
+    color: white;
+    font-size: 13px;
+    font-weight: 600;
+
+    cursor: pointer;
+}
+
+.details-button svg {
+    width: 17px;
+}
+
+/* ==========================================
+   BOTTOM LEGEND
+   ========================================== */
+
+.map-bottom {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    flex-wrap: wrap;
+
+    gap: 18px;
+
+    margin-top: 16px;
+    padding: 17px 20px;
+
+    background: linear-gradient(
+        120deg,
+        rgba(192,132,252,.12),
+        rgba(129,140,248,.07)
+    );
+
+    border: 1px solid var(--map-border);
+    border-radius: 9px;
+}
+
+.map-legend {
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+
+    gap: 16px;
+}
+
+.map-legend span {
+    display: flex;
+    align-items: center;
+    gap: 7px;
+
+    color: #e6d1f6;
+    font-size: 11px;
+}
+
+.legend-dot {
+    width: 9px;
+    height: 9px;
+
+    border-radius: 3px;
+}
+
+.map-location-count {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+
+    color: #d8b4fe;
+    font-size: 12px;
+}
+
+.map-location-count svg {
+    width: 17px;
+}
+
+.map-empty {
+    padding: 25px 12px;
+
+    color: var(--map-muted);
+
+    text-align: center;
+    font-size: 12px;
+    line-height: 1.7;
+}
+
+/* ==========================================
+   ANIMATIONS
+   ========================================== */
+
+@keyframes mapFade {
+    from {
+        opacity: 0;
+        transform: translateY(12px);
+    }
+
+    to {
+        opacity: 1;
+        transform: translateY(0);
+    }
+}
+
+@keyframes mapGradient {
+    from {
+        background-position: 0% 0%;
+    }
+
+    to {
+        background-position: 100% 100%;
+    }
+}
+
+@keyframes mapSpin {
+    to {
+        transform: rotate(360deg);
+    }
+}
+
+@keyframes locationPulse {
+    from {
+        transform: scale(.8);
+        opacity: 1;
+    }
+
+    to {
+        transform: scale(1.7);
+        opacity: 0;
+    }
+}
+
+@keyframes detailsEnter {
+    from {
+        opacity: 0;
+        transform: translateY(15px);
+    }
+
+    to {
+        opacity: 1;
+        transform: translateY(0);
+    }
+}
+
+/* ==========================================
+   MOBILE
+   ========================================== */
+
+@media (max-width: 1000px) {
+
+    .map-workspace {
+        grid-template-columns: minmax(0, 1fr);
+    }
+
+    .map-information {
+        height: 350px;
+    }
+
+    .map-frame {
+        height: clamp(380px, 60svh, 650px);
+    }
+}
+
+@media (max-width: 600px) {
+
+    .festival-map-container {
+        width: calc(100% - 24px);
+    }
+
+    .festival-map-page {
+        padding-top:
+            calc(var(--header-height, 116px) + 15px);
+    }
+
+    .map-hero {
+        min-height: 155px;
+        padding: 25px 20px;
+    }
+
+    .map-hero h1 {
+        font-size: 35px;
+    }
+
+    .map-hero p {
+        max-width: 240px;
+        font-size: 12px;
+    }
+
+    .map-hero-symbol {
+        right: -15px;
+    }
+
+    .map-hero-symbol svg {
+        width: 110px;
+        height: 110px;
+    }
+
+    .map-toolbar {
+        margin: 17px 0 10px;
+    }
+
+    .map-filter {
+        padding: 10px 13px;
+    }
+
+    .map-frame {
+        height: 56svh;
+        min-height: 360px;
+    }
+
+    .map-controls {
+        right: 10px;
+        bottom: 55px;
+    }
+
+    .map-area-label {
+        top: 10px;
+        left: 10px;
+    }
+
+    .map-status {
+        left: 10px;
+    }
+
+    .festival-marker {
+        width: 32px;
+        height: 32px;
+        border-radius: 9px;
+    }
+
+    .festival-marker svg {
+        width: 16px;
+        height: 16px;
+    }
+
+    .marker-label {
+        font-size: 9px;
+    }
+
+    .map-information {
+        height: 340px;
+    }
+
+    .map-bottom {
+        padding: 14px;
+    }
+
+    .map-legend {
+        gap: 12px;
+    }
+}
+
+@media (prefers-reduced-motion: reduce) {
+
+    .map-hero,
+    .map-workspace,
+    .map-spinner,
+    .user-position::before,
+    .location-details {
+        animation: none;
+    }
+
+    .map-controls button,
+    .map-filter,
+    .location-item {
+        transition: none;
+    }
+}
+
+/* ==========================================
+   MAP MARKER POSITION FIX
+   ========================================== */
+
+.maplibregl-marker {
+    position: absolute !important;
+
+    top: 0;
+    left: 0;
+
+    will-change: transform;
+
+    transition: none !important;
+}
+
+.maplibregl-marker.festival-marker {
+    position: absolute !important;
+}
+
+.maplibregl-marker.user-position {
+    position: absolute !important;
+}
+
+.festival-marker:hover {
+    filter: brightness(1.15);
+}
+
+.marker-label {
+    pointer-events: none;
+}

@@ -9,6 +9,7 @@ from fastapi import APIRouter, Depends, HTTPException, Query, Response, WebSocke
 from sqlalchemy import func, or_, select
 from sqlalchemy.orm import Session
 
+from app.core.config import settings
 from app.core.database import get_db
 from app.core.dependencies import require_user
 from app.models import Friendship, ParticipantProfile, User, UserRole, WebSocketTicket
@@ -167,6 +168,12 @@ def _consume_ticket(token: str, db: Session) -> UUID | None:
 @router.websocket("/friends/ws")
 async def friend_events(websocket: WebSocket, ticket: str = Query(min_length=20, max_length=200),
                         db: Session = Depends(get_db)):
+    # Browser WebSocket handshakes do not pass through HTTP CORS checks.
+    origin = websocket.headers.get("origin")
+    same_origin = str(websocket.base_url).rstrip("/")
+    if origin and origin != same_origin and origin not in settings.cors_origins:
+        await websocket.close(code=1008, reason="Origin not allowed")
+        return
     user_id = _consume_ticket(ticket, db)
     if user_id is None:
         await websocket.close(code=1008, reason="Invalid or expired WebSocket ticket")

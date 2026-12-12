@@ -7,15 +7,15 @@ from app.models.restaurant import Restaurant
 from app.models.menu_item import MenuItem
 from app.models.marker_types import Bar, Entrance, Festival, InfoPoint, MedicalPoint, OtherLocation, ParkingArea, Stage, Toilet
 from app.models.features import (
-    AdminActivity, Announcement, AnnouncementRead, Artist, Badge, FavoriteArtist, FestivalSetting,
+    AdminActivity, Announcement, AnnouncementRead, AnnouncementRecipient, Artist, Badge, FavoriteArtist, FestivalSetting,
     Friendship, ParticipantProfile, ParticipantSchedule, Performance, SocialPost, SocialPostLike,
-    SocialPostReport, UserBadge, WebSocketTicket,
+    SocialPostReport, Notification, UserBadge, UserNotification, WebSocketTicket,
 )
 
 __all__ = [
-    "AdminActivity", "Announcement", "AnnouncementRead", "Artist", "Badge", "Bar", "Entrance",
+    "AdminActivity", "Announcement", "AnnouncementRead", "AnnouncementRecipient", "Artist", "Badge", "Bar", "Entrance",
     "FavoriteArtist", "Festival", "FestivalSetting", "Friendship", "InfoPoint", "Location", "LocationCategory",
     "MedicalPoint", "MenuItem", "OtherLocation", "ParticipantProfile", "ParticipantSchedule",
-    "ParkingArea", "Performance", "RefreshSession", "Restaurant", "SocialPost",
-    "SocialPostLike", "SocialPostReport", "Stage", "Toilet", "User", "UserBadge", "UserRole", "WebSocketTicket",
+    "Notification", "ParkingArea", "Performance", "RefreshSession", "Restaurant", "SocialPost",
+    "SocialPostLike", "SocialPostReport", "Stage", "Toilet", "User", "UserBadge", "UserNotification", "UserRole", "WebSocketTicket",
 ]

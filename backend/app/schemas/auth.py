@@ -17,6 +17,12 @@ class LoginRequest(BaseModel):
         return value.strip().casefold() if isinstance(value, str) else value
 
 
+class RegisterRequest(LoginRequest):
+    email: EmailStr = Field(max_length=254)
+    username: str = Field(min_length=3, max_length=32, pattern=r"^[a-zA-Z0-9_]+$")
+    password: SecretStr = Field(min_length=12, max_length=128)
+
+
 class RefreshTokenRequest(BaseModel):
     model_config = ConfigDict(extra="forbid")
 

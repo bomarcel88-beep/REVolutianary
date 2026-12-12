@@ -1,0 +1,313 @@
+
+/* ==========================================
+   REVOLUTION — ARCADE FESTIVAL EDITION
+   ========================================== */
+
+.arcade-banner {
+
+    position: relative;
+    isolation: isolate;
+    overflow: hidden;
+
+    background: linear-gradient(
+        115deg,
+        #7023db 0%,
+        #9745ed 48%,
+        #c653dc 100%
+    );
+
+    border: 1px solid rgba(255, 255, 255, .18);
+
+    box-shadow:
+        0 12px 40px rgba(120, 35, 220, .18);
+
+}
+
+
+/* ==========================================
+   AMBIENT LIGHT
+   ========================================== */
+
+.arcade-banner::before {
+
+    background: radial-gradient(
+        circle,
+        rgba(255, 205, 255, .35),
+        rgba(192, 132, 252, .12) 45%,
+        transparent 70%
+    );
+
+}
+
+
+/* DECORATIVE BACKGROUND */
+
+.arcade-banner::after {
+
+    background: repeating-radial-gradient(
+        circle at 90% 50%,
+        transparent 0px,
+        transparent 65px,
+        rgba(255, 255, 255, .07) 66px,
+        rgba(255, 255, 255, .07) 90px,
+        transparent 91px,
+        transparent 125px
+    );
+
+    mask-image: none;
+    -webkit-mask-image: none;
+
+    opacity: 1;
+
+    pointer-events: none;
+
+}
+
+
+/* ==========================================
+   TYPOGRAPHY
+   ========================================== */
+
+.arcade-content {
+
+    position: relative;
+    z-index: 2;
+
+}
+
+.arcade-content h2 {
+
+    color: #ffffff;
+
+    text-shadow: none;
+
+}
+
+.arcade-content h2 span {
+
+    color: #f3e5ff;
+
+    text-shadow:
+        0 0 20px rgba(255, 255, 255, .15);
+
+}
+
+.arcade-content p {
+
+    color: #ffffff;
+
+}
+
+.arcade-content .section-kicker {
+
+    color: #f2dfff;
+
+}
+
+
+/* ==========================================
+   ARCADE BUTTON
+   ========================================== */
+
+.arcade-content .primary-button {
+
+    background: #ffffff;
+
+    color: #6922c3;
+
+    border: 1px solid transparent;
+
+    box-shadow:
+        0 5px 20px rgba(61, 13, 118, .15);
+
+    transition:
+        background .25s ease,
+        transform .25s ease,
+        box-shadow .25s ease;
+
+}
+
+.arcade-content .primary-button svg {
+
+    color: #6922c3;
+
+}
+
+.arcade-content .primary-button:hover {
+
+    background: #f4e8ff;
+
+    transform: translateY(-3px);
+
+    box-shadow:
+        0 8px 25px rgba(61, 13, 118, .25);
+
+}
+
+.arcade-content .primary-button:active {
+
+    transform: scale(.97);
+
+}
+
+
+/* ==========================================
+   CONTROLLER
+   ========================================== */
+
+.arcade-decoration {
+
+    z-index: 2;
+
+}
+
+.arcade-symbol {
+
+    position: relative;
+    overflow: hidden;
+
+    background: linear-gradient(
+        145deg,
+        #e1b5ff 0%,
+        #a78bfa 55%,
+        #819cfb 100%
+    );
+
+    border: 1px solid rgba(255, 255, 255, .7);
+
+    color: #ffffff;
+
+    box-shadow:
+        0 15px 35px rgba(76, 21, 140, .3),
+        0 0 35px rgba(218, 180, 255, .25),
+        inset 0 0 25px rgba(255, 255, 255, .2);
+
+}
+
+
+/* CONTROLLER ICON */
+
+.arcade-symbol svg {
+
+    color: #ffffff;
+
+    filter: drop-shadow(
+        0 0 7px rgba(255, 255, 255, .5)
+    );
+
+}
+
+
+/* ==========================================
+   ANIMATED LIGHT REFLECTION
+
+   Preserves existing shine animation.
+   ========================================== */
+
+.arcade-symbol::after {
+
+    background: linear-gradient(
+        115deg,
+        transparent 20%,
+        rgba(255, 255, 255, .12) 35%,
+        rgba(255, 255, 255, .65) 50%,
+        rgba(255, 255, 255, .12) 65%,
+        transparent 80%
+    );
+
+    pointer-events: none;
+
+}
+
+
+/* ==========================================
+   DECORATIVE LABEL
+   ========================================== */
+
+.arcade-label {
+
+    color: #f2dfff;
+
+    letter-spacing: 2px;
+
+}
+
+
+/* ==========================================
+   HOVER EFFECTS
+   ========================================== */
+
+@media (hover: hover) {
+
+    .arcade-banner:hover {
+
+        border-color: rgba(255, 255, 255, .4);
+
+    }
+
+    .arcade-banner:hover .arcade-symbol {
+
+        box-shadow:
+            0 15px 40px rgba(76, 21, 140, .3),
+            0 0 45px rgba(218, 180, 255, .45),
+            inset 0 0 30px rgba(255, 255, 255, .3);
+
+    }
+
+}
+
+
+/* ==========================================
+   MOBILE
+   ========================================== */
+
+@media (max-width: 600px) {
+
+    .arcade-banner {
+
+        background: linear-gradient(
+            135deg,
+            #7023db,
+            #9745ed 60%,
+            #b84fdb
+        );
+
+    }
+
+    .arcade-symbol {
+
+        box-shadow:
+            0 8px 25px rgba(76, 21, 140, .25),
+            inset 0 0 15px rgba(255, 255, 255, .2);
+
+    }
+
+    .arcade-label {
+
+        letter-spacing: 1px;
+
+    }
+
+}
+
+
+/* ==========================================
+   ACCESSIBILITY
+   ========================================== */
+
+@media (prefers-reduced-motion: reduce) {
+
+    .arcade-content .primary-button {
+
+        transition: none;
+
+    }
+
+    .arcade-content .primary-button:hover,
+    .arcade-content .primary-button:active {
+
+        transform: none;
+
+    }
+
+}

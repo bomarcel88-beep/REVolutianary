@@ -3,7 +3,6 @@
 
 const Restaurants = (() => {
 
-    const STORAGE_KEY = "revolution_restaurant_menus_v1";
 
     let menus = [];
 
@@ -86,11 +85,7 @@ const Restaurants = (() => {
     async function loadApiMenus() {
         const locations = getLocations();
         const results = await Promise.all(locations.filter(location => location.restaurant_id).map(async location => {
-            const first = await window.HackstageAPI.get(`/api/v1/restaurants/${location.restaurant_id}/menu`, { limit: 100, page: 1 });
-            const pages = await Promise.all(Array.from({ length: Math.max(0, (first?.total_pages || 1) - 1) }, (_, index) =>
-                window.HackstageAPI.get(`/api/v1/restaurants/${location.restaurant_id}/menu`, { limit: 100, page: index + 2 })
-            ));
-            const rows = [first, ...pages].flatMap(result => result?.items || []);
+            const rows = await HackstageAPI.getAll("/api/v1/restaurants/" + location.restaurant_id + "/menu");
             return {
                 locationId: location.id,
                 restaurantId: location.restaurant_id,
@@ -1185,9 +1180,12 @@ const Restaurants = (() => {
     // SAVE MENU
     // =====================================
 
-    async function saveMenu(event) {
-
+    function saveMenu(event) {
         event.preventDefault();
+        return submitOnce(event.currentTarget, saveMenuOnce);
+    }
+
+    async function saveMenuOnce() {
 
         clearError();
 
@@ -1306,7 +1304,7 @@ const Restaurants = (() => {
 
                 name,
 
-                price: Math.round(price * 100) / 100,
+                price: price.toFixed(2),
 
                 description,
 
@@ -1379,7 +1377,7 @@ const Restaurants = (() => {
     // DELETE MENU
     // =====================================
 
-    function deleteMenu(locationId) {
+    async function deleteMenu(locationId) {
 
         const location = getLocations().find(
             item => item.id === locationId
@@ -1602,21 +1600,7 @@ const Restaurants = (() => {
             syncLocations
         );
 
-        window.addEventListener("storage", event => {
 
-            if (
-                event.key === STORAGE_KEY ||
-                event.key === "revolution_festival_locations_v1" ||
-                event.key === null
-            ) {
-
-                menus = loadMenus();
-
-                render();
-
-            }
-
-        });
 
     }
 

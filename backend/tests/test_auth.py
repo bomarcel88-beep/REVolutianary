@@ -4,7 +4,7 @@ import asyncio
 from collections.abc import Iterator
 from datetime import datetime, timedelta, timezone
 from io import BytesIO
-from uuid import uuid4
+from uuid import UUID, uuid4
 from zoneinfo import ZoneInfo
 
 import pytest
@@ -12,7 +12,7 @@ from PIL import Image
 from fastapi.testclient import TestClient
 from alembic import command
 from alembic.config import Config
-from sqlalchemy import create_engine, select
+from sqlalchemy import create_engine, inspect as sa_inspect, select
 from sqlalchemy.orm import Session, sessionmaker
 from sqlalchemy.pool import StaticPool
 
@@ -22,13 +22,16 @@ from app.core.rate_limit import login_rate_limiter
 from app.core.security import create_access_token, hash_password, verify_password
 from app.main import app
 from app.models import (
-    Bar, Entrance, InfoPoint, Location, MedicalPoint, MenuItem, OtherLocation,
-    ParkingArea, RefreshSession, Restaurant, Stage, Toilet, User, UserRole,
+    Announcement, AnnouncementRead, AnnouncementRecipient, Artist, Bar, Entrance, FavoriteArtist,
+    InfoPoint, Location, MedicalPoint, MenuItem, Notification, OtherLocation,
+    ParkingArea, Performance, RefreshSession, Restaurant, Stage, Toilet, User,
+    UserNotification, UserRole,
 )
 from app.models import ParticipantProfile
 from app.models.user import utc_now_naive
 from app.services.auth_service import create_admin_account
-from app.websockets.manager import WebSocketManager
+from app.services.notification_service import process_due_notifications
+from app.websockets.manager import WebSocketManager, manager
 
 TEST_SECRET = "unit-test-only-secret-key-with-at-least-32-characters"
 USER_PASSWORD = "user-secret-password"
@@ -42,6 +45,7 @@ def auth_client(
     monkeypatch: pytest.MonkeyPatch, tmp_path
 ) -> Iterator[tuple[TestClient, sessionmaker[Session]]]:
     monkeypatch.setattr(settings, "jwt_secret_key", TEST_SECRET)
+    monkeypatch.setattr(settings, "notification_scheduler_enabled", False)
     login_rate_limiter.reset()
     database_path = tmp_path / "auth-test.db"
     monkeypatch.setattr(settings, "database_url", f"sqlite+pysqlite:///{database_path.as_posix()}")
@@ -366,7 +370,7 @@ def test_admin_refresh_and_logout_are_role_scoped(auth_client) -> None:
     assert logout.status_code == 204
 
 
-def test_login_rate_limit_and_registration_absence(auth_client) -> None:
+def test_login_rate_limit_and_separate_registration_limit(auth_client) -> None:
     client, _ = auth_client
     for _ in range(settings.login_rate_limit_per_minute):
         response = client.post(
@@ -377,14 +381,45 @@ def test_login_rate_limit_and_registration_absence(auth_client) -> None:
     limited = client.post(
         "/api/v1/auth/login", json={"email": "nobody@example.com", "password": USER_PASSWORD}
     )
-    register = client.post("/api/v1/auth/register", json={})
-
     assert limited.status_code == 429
     assert limited.headers["retry-after"]
-    assert register.status_code == 404
+    for _ in range(settings.login_rate_limit_per_minute):
+        assert client.post("/api/v1/auth/register", json={}).status_code == 422
+    assert client.post("/api/v1/auth/register", json={}).status_code == 429
 
 
-def test_openapi_publishes_authentication_routes_without_register(auth_client) -> None:
+def test_registration_creates_only_participant_and_logs_in(auth_client) -> None:
+    client, sessions = auth_client
+    payload = {"email": " New@Example.com ", "username": "festival_guest", "password": USER_PASSWORD}
+    response = client.post("/api/v1/auth/register", json=payload)
+    assert response.status_code == 201
+    data = response.json()
+    assert data["user"]["role"] == "USER"
+    assert data["user"]["email"] == "new@example.com"
+    assert USER_PASSWORD not in response.text and "password_hash" not in response.text
+    headers = {"Authorization": "Bearer " + data["access_token"]}
+    assert client.get("/api/v1/participants/me", headers=headers).json()["data"]["username"] == "festival_guest"
+    assert client.get("/api/v1/admin/dashboard", headers=headers).status_code == 403
+    with sessions() as db:
+        user = db.get(User, UUID(data["user"]["id"]))
+        assert verify_password(USER_PASSWORD, user.password_hash)
+    login(client, "/api/v1/auth/login", "new@example.com", USER_PASSWORD)
+
+
+def test_registration_conflicts_rollback_and_invalid_fields(auth_client) -> None:
+    client, sessions = auth_client
+    payload = {"email":"one@example.com", "username":"first_guest", "password":USER_PASSWORD}
+    path = "/api/v1/auth/register"
+    assert client.post(path, json=payload).status_code == 201
+    assert client.post(path, json={**payload, "email":"ONE@example.com", "username":"another"}).status_code == 409
+    assert client.post(path, json={**payload, "email":"two@example.com"}).status_code == 409
+    assert client.post(path, json={**payload, "role":"ADMIN"}).status_code == 422
+    assert client.post(path, json={**payload, "password":"short","username":"!"}).status_code == 422
+    with sessions() as db:
+        assert db.scalar(select(User).where(User.email == "two@example.com")) is None
+
+
+def test_openapi_publishes_authentication_routes_with_register(auth_client) -> None:
     client, _ = auth_client
     response = client.get("/openapi.json")
     paths = response.json()["paths"]
@@ -395,7 +430,7 @@ def test_openapi_publishes_authentication_routes_without_register(auth_client) -
     assert "/api/v1/auth/refresh" in paths
     assert "/api/v1/admin/auth/login" in paths
     assert "/api/v1/admin/auth/me" in paths
-    assert "/api/v1/auth/register" not in paths
+    assert "201" in paths["/api/v1/auth/register"]["post"]["responses"]
     assert set(paths["/api/v1/locations"]) == {"get", "post"}
     assert set(paths["/api/v1/locations/{location_id}"]) == {"get", "patch", "delete"}
     assert set(paths["/api/v1/restaurants"]) == {"get", "post"}
@@ -1059,3 +1094,227 @@ def test_websocket_manager_sends_only_to_requested_user() -> None:
     asyncio.run(scenario())
     assert first_socket.events == []
     assert second_socket.events == [{"type": "friends.request_received"}]
+
+
+def test_targeted_announcement_popup_read_stats_and_deactivation(auth_client, monkeypatch) -> None:
+    client, sessions = auth_client
+    admin = add_user(sessions, email="notice-admin@example.com", role=UserRole.ADMIN, password_hash=ADMIN_PASSWORD_HASH)
+    target = add_user(sessions, email="notice-target@example.com")
+    other = add_user(sessions, email="notice-other@example.com")
+    admin_token = login(client, "/api/v1/admin/auth/login", admin.email, ADMIN_PASSWORD)["access_token"]
+    target_token = login(client, "/api/v1/auth/login", target.email, USER_PASSWORD)["access_token"]
+    other_token = login(client, "/api/v1/auth/login", other.email, USER_PASSWORD)["access_token"]
+    admin_headers = {"Authorization": f"Bearer {admin_token}"}
+    target_headers = {"Authorization": f"Bearer {target_token}"}
+    other_headers = {"Authorization": f"Bearer {other_token}"}
+    assert client.post("/api/v1/admin/notifications", headers=target_headers, json={"title": "Denied", "message": "No"}).status_code == 403
+
+    sent: list[tuple[UUID, dict]] = []
+
+    async def capture_after_persist(user_id: UUID, event: dict) -> None:
+        sent.append((user_id, event))
+        if event["type"] == "announcement.published":
+            with sessions() as db:
+                notice_id = UUID(event["data"]["announcement_id"])
+                assert db.get(Announcement, notice_id) is not None
+                receipt = db.get(AnnouncementRecipient, (notice_id, user_id))
+                assert receipt is not None and receipt.delivered_at is not None
+
+    monkeypatch.setattr(manager, "send_user", capture_after_persist)
+    response = client.post("/api/v1/admin/notifications", headers=admin_headers, json={
+        "title": "Evacuate north", "message": "Use the north exit.",
+        "type": "SAFETY", "priority": "URGENT", "status": "PUBLISHED",
+        "target_user_ids": [str(target.id)],
+    })
+    assert response.status_code == 201, response.text
+    notice_id = response.json()["data"]["id"]
+    published_event = sent[0][1]
+    assert sent[0][0] == target.id
+    assert published_event["type"] == "announcement.published"
+    assert published_event["data"]["announcement_id"] == notice_id
+    assert published_event["data"]["target"] == {"scope": "SELECTED"}
+    assert "email" not in published_event["data"]
+    assert client.get("/api/v1/notifications/me", headers=target_headers).json()["data"]["total"] == 1
+    assert client.get("/api/v1/notifications/me", headers=other_headers).json()["data"]["total"] == 0
+
+    assert client.patch(f"/api/v1/notifications/{notice_id}/read", headers=target_headers).status_code == 204
+    assert sent[-1][1]["type"] == "notification.read"
+    update = client.patch(f"/api/v1/admin/notifications/{notice_id}", headers=admin_headers,
+                          json={"title": "Evacuate immediately"})
+    assert update.status_code == 200, update.text
+    assert sent[-1][1]["type"] == "announcement.updated"
+    assert client.delete(f"/api/v1/admin/notifications/{notice_id}", headers=admin_headers).status_code == 204
+    assert sent[-1][1]["type"] == "announcement.deactivated"
+    assert {user_id for user_id, _ in sent} == {target.id}
+
+    stats = client.get(f"/api/v1/admin/notifications/{notice_id}/stats", headers=admin_headers)
+    assert stats.json()["data"]["delivered"] == 1
+    assert stats.json()["data"]["read"] == 1
+    assert client.get("/api/v1/notifications/me/history", headers=target_headers).json()["data"]["items"][0]["status"] == "ARCHIVED"
+
+
+def test_scheduled_announcement_recovery_expiry_and_read_all(auth_client) -> None:
+    client, sessions = auth_client
+    admin = add_user(sessions, email="scheduler-admin@example.com", role=UserRole.ADMIN, password_hash=ADMIN_PASSWORD_HASH)
+    recipient = add_user(sessions, email="scheduler-user@example.com")
+    admin_token = login(client, "/api/v1/admin/auth/login", admin.email, ADMIN_PASSWORD)["access_token"]
+    user_token = login(client, "/api/v1/auth/login", recipient.email, USER_PASSWORD)["access_token"]
+    admin_headers = {"Authorization": f"Bearer {admin_token}"}
+    user_headers = {"Authorization": f"Bearer {user_token}"}
+    now = datetime.now(timezone.utc)
+    publish_at = now - timedelta(minutes=1)
+    expires_at = now + timedelta(hours=1)
+    created = client.post("/api/v1/admin/notifications", headers=admin_headers, json={
+        "title": "Gate change", "message": "Gate B opens at 20:00.", "status": "SCHEDULED",
+        "publish_at": publish_at.isoformat(), "expires_at": expires_at.isoformat(),
+        "target_user_ids": [str(recipient.id)],
+    })
+    assert created.status_code == 201, created.text
+    notice_id = created.json()["data"]["id"]
+
+    due_events = process_due_notifications(sessions, now=now + timedelta(seconds=1))
+    assert due_events == [(recipient.id, due_events[0][1])]
+    assert due_events[0][1]["type"] == "announcement.published"
+    with sessions() as db:
+        notice = db.get(Announcement, UUID(notice_id))
+        receipt = db.get(AnnouncementRecipient, (UUID(notice_id), recipient.id))
+        assert notice.status == "PUBLISHED"
+        assert receipt is not None and receipt.delivered_at is not None
+    assert process_due_notifications(sessions, now=now + timedelta(minutes=1)) == []
+    assert client.get("/api/v1/notifications/me", headers=user_headers).json()["data"]["total"] == 1
+    assert client.post("/api/v1/notifications/read-all", headers=user_headers).status_code == 204
+    assert client.get("/api/v1/notifications/me/unread", headers=user_headers).json()["data"]["total"] == 0
+    assert client.get("/api/v1/notifications/me/history", headers=user_headers).json()["data"]["total"] == 1
+
+    expired_publish_at = now + timedelta(hours=3)
+    expired = client.post("/api/v1/admin/notifications", headers=admin_headers, json={
+        "title": "Expired alert", "message": "This should not be delivered.", "status": "SCHEDULED",
+        "publish_at": expired_publish_at.isoformat(),
+        "expires_at": (expired_publish_at + timedelta(minutes=1)).isoformat(),
+    })
+    assert expired.status_code == 201, expired.text
+    expired_id = UUID(expired.json()["data"]["id"])
+    assert process_due_notifications(sessions, now=expired_publish_at + timedelta(minutes=2)) == []
+    with sessions() as db:
+        assert db.get(Announcement, expired_id).status == "ARCHIVED"
+        assert db.scalar(select(AnnouncementRecipient).where(AnnouncementRecipient.announcement_id == expired_id)) is None
+
+
+def test_artist_favorite_reminder_and_main_stage_notification_are_idempotent(auth_client) -> None:
+    client, sessions = auth_client
+    admin = add_user(sessions, email="smart-admin@example.com", role=UserRole.ADMIN, password_hash=ADMIN_PASSWORD_HASH)
+    fan = add_user(sessions, email="smart-fan@example.com")
+    non_fan = add_user(sessions, email="smart-other@example.com")
+    admin_token = login(client, "/api/v1/admin/auth/login", admin.email, ADMIN_PASSWORD)["access_token"]
+    fan_token = login(client, "/api/v1/auth/login", fan.email, USER_PASSWORD)["access_token"]
+    other_token = login(client, "/api/v1/auth/login", non_fan.email, USER_PASSWORD)["access_token"]
+    admin_headers = {"Authorization": f"Bearer {admin_token}"}
+    fan_headers = {"Authorization": f"Bearer {fan_token}"}
+    other_headers = {"Authorization": f"Bearer {other_token}"}
+    preferences = client.patch("/api/v1/notifications/preferences", headers=fan_headers,
+                               json={"artist_performance": True, "artist_reminder_minutes": 30})
+    assert preferences.status_code == 200
+
+    artist = client.post("/api/v1/admin/artists", headers=admin_headers, json={
+        "name": "Timekeeper", "image_url": "https://example.com/timekeeper.png", "is_active": True,
+    })
+    stage = client.post("/api/v1/admin/stages", headers=admin_headers, json={
+        "name": "Main Stage", "category": "STAGE", "latitude": 44.42,
+        "longitude": 26.10, "icon": "music", "icon_color": "#a78bfa",
+        "is_active": True, "is_main_stage": True,
+    })
+    assert artist.status_code == 201 and stage.status_code == 201
+    artist_id = artist.json()["data"]["id"]
+    stage_id = stage.json()["data"]["id"]
+    assert client.post(f"/api/v1/artists/{artist_id}/favorite", headers=fan_headers).status_code == 204
+
+    start = datetime.now(timezone.utc) + timedelta(minutes=20)
+    end = start + timedelta(hours=1)
+    zone = ZoneInfo("Europe/Bucharest")
+    start_local = start.astimezone(zone)
+    end_local = end.astimezone(zone)
+    performance = client.post("/api/v1/admin/schedule/events", headers=admin_headers, json={
+        "artist_id": artist_id, "stage_id": stage_id,
+        "start_time": start_local.isoformat(), "end_time": end_local.isoformat(), "status": "PUBLISHED",
+    })
+    assert performance.status_code == 201, performance.text
+    performance_id = performance.json()["data"]["id"]
+    cancelled = client.post("/api/v1/admin/schedule/events", headers=admin_headers, json={
+        "artist_id": artist_id, "stage_id": stage_id,
+        "start_time": (start_local - timedelta(minutes=15)).isoformat(),
+        "end_time": (start_local - timedelta(minutes=5)).isoformat(), "status": "CANCELLED",
+    })
+    assert cancelled.status_code == 201, cancelled.text
+
+    reminder_now = start - timedelta(minutes=15)
+    reminder_events = process_due_notifications(sessions, now=reminder_now)
+    artist_events = [(user_id, event) for user_id, event in reminder_events
+                     if event["type"] == "artist.performance_approaching"]
+    assert len(artist_events) == 1 and artist_events[0][0] == fan.id
+    assert artist_events[0][1]["data"]["performance_id"] == performance_id
+    assert artist_events[0][1]["data"]["artist_name"] == "Timekeeper"
+    assert process_due_notifications(sessions, now=reminder_now) == []
+
+    main_stage_events = process_due_notifications(sessions, now=start + timedelta(minutes=1))
+    assert {event["type"] for _, event in main_stage_events} == {
+        "notification.created", "main_stage.artist_changed",
+    }
+    assert {user_id for user_id, _ in main_stage_events} == {fan.id, non_fan.id}
+    assert all(event["data"]["stage_name"] == "Main Stage" for _, event in main_stage_events)
+    assert process_due_notifications(sessions, now=start + timedelta(minutes=2)) == []
+    with sessions() as db:
+        automatic = db.scalars(select(Notification)).all()
+        assert len(automatic) == 2
+        assert all(db.scalar(select(UserNotification).where(
+            UserNotification.notification_id == item.id,
+            UserNotification.user_id == fan.id,
+        )) is not None for item in automatic)
+    fan_feed = client.get("/api/v1/notifications/me", headers=fan_headers).json()["data"]["items"]
+    other_feed = client.get("/api/v1/notifications/me", headers=other_headers).json()["data"]["items"]
+    assert any(item["type"] == "artist.performance_approaching" for item in fan_feed)
+    assert not any(item["type"] == "artist.performance_approaching" for item in other_feed)
+    artist_item = next(item for item in fan_feed if item["type"] == "artist.performance_approaching")
+    assert client.patch(f"/api/v1/notifications/{artist_item['id']}/read", headers=fan_headers).status_code == 204
+    unread_types = {item["type"] for item in client.get(
+        "/api/v1/notifications/me/unread", headers=fan_headers
+    ).json()["data"]["items"]}
+    assert "artist.performance_approaching" not in unread_types
+
+
+def test_announcement_preference_defers_and_recovers_delivery(auth_client) -> None:
+    client, sessions = auth_client
+    admin = add_user(sessions, email="preference-admin@example.com", role=UserRole.ADMIN, password_hash=ADMIN_PASSWORD_HASH)
+    recipient = add_user(sessions, email="preference-user@example.com")
+    admin_token = login(client, "/api/v1/admin/auth/login", admin.email, ADMIN_PASSWORD)["access_token"]
+    user_token = login(client, "/api/v1/auth/login", recipient.email, USER_PASSWORD)["access_token"]
+    admin_headers = {"Authorization": f"Bearer {admin_token}"}
+    user_headers = {"Authorization": f"Bearer {user_token}"}
+    assert client.patch("/api/v1/notifications/preferences", headers=user_headers,
+                        json={"announcements": False}).status_code == 200
+    notice = client.post("/api/v1/admin/notifications", headers=admin_headers, json={
+        "title": "Schedule update", "message": "Check the new timetable.", "status": "PUBLISHED",
+    })
+    assert notice.status_code == 201, notice.text
+    assert client.get("/api/v1/notifications/me", headers=user_headers).json()["data"]["total"] == 0
+    assert client.get(f"/api/v1/admin/notifications/{notice.json()['data']['id']}/stats",
+                      headers=admin_headers).json()["data"]["delivered"] == 0
+
+    assert client.patch("/api/v1/notifications/preferences", headers=user_headers,
+                        json={"announcements": True}).status_code == 200
+    recovered = process_due_notifications(sessions, now=datetime.now(timezone.utc))
+    assert len(recovered) == 1 and recovered[0][0] == recipient.id
+    assert recovered[0][1]["type"] == "announcement.published"
+    assert client.get("/api/v1/notifications/me", headers=user_headers).json()["data"]["total"] == 1
+
+
+def test_notification_migration_downgrades_and_reapplies_on_test_database(auth_client) -> None:
+    _client, sessions = auth_client
+    bind = sessions.kw["bind"]
+    assert sa_inspect(bind).has_table("user_notifications")
+    command.downgrade(Config("alembic.ini"), "20261212_10")
+    inspector = sa_inspect(bind)
+    assert not inspector.has_table("notifications")
+    assert not inspector.has_table("announcement_recipients")
+    assert "published_at" not in {column["name"] for column in inspector.get_columns("announcements")}
+    command.upgrade(Config("alembic.ini"), "head")
+    assert sa_inspect(bind).has_table("user_notifications")

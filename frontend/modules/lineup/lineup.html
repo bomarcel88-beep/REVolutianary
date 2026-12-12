@@ -1,0 +1,258 @@
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+    <link rel="stylesheet" href="../../live.css">
+    <script defer src="../../api.js"></script>
+    <script defer src="../../live.js"></script>
+
+    <meta charset="UTF-8">
+
+    <meta name="viewport"
+          content="width=device-width, initial-scale=1.0">
+
+    <meta name="theme-color" content="#101012">
+
+    <title>Lineup — REVOLUTION</title>
+
+    <link rel="preconnect"
+          href="https://fonts.googleapis.com">
+
+    <link rel="preconnect"
+          href="https://fonts.gstatic.com"
+          crossorigin>
+
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=Space+Grotesk:wght@400;500;600;700&display=swap"
+          rel="stylesheet">
+
+    <link rel="stylesheet" href="../../style.css">
+    <link rel="stylesheet" href="../../navbar.css">
+    <link rel="stylesheet" href="lineup.css">
+
+    <script defer
+            src="https://unpkg.com/lucide@0.468.0/dist/umd/lucide.min.js">
+    </script>
+
+    <script defer src="lineup.js"></script>
+
+</head>
+
+<body data-protected-page hidden>
+
+    <!-- NAVIGATION -->
+
+    <header class="header">
+
+        <div class="header-container">
+
+            <a href="../../index.html" class="brand">
+
+                <i data-lucide="audio-lines"></i>
+
+                REVOLUTION<span>.</span>
+
+            </a>
+
+            <nav class="rev-navigation" id="rev-navigation" aria-label="Main navigation">
+
+                <a href="../../index.html" class="rev-nav-item">
+
+                    <i data-lucide="house"></i>
+                    <span>Home</span>
+
+                </a>
+
+                <a href="lineup.html" class="rev-nav-item active" aria-current="page">
+
+                    <i data-lucide="headphones"></i>
+                    <span>Lineup</span>
+
+                </a>
+
+                <a href="../map/map.html" class="rev-nav-item">
+
+                    <i data-lucide="map"></i>
+                    <span>Map</span>
+
+                </a>
+
+                <a href="../friends/friends.html" class="rev-nav-item">
+
+                    <i data-lucide="users"></i>
+                    <span>Friends</span>
+
+                </a>
+
+                <a href="../../index.html#arcade" class="rev-nav-item">
+
+                    <i data-lucide="gamepad-2"></i>
+                    <span>Games</span>
+
+                </a>
+
+                <a href="../../index.html#feed" class="rev-nav-item">
+
+                    <i data-lucide="images"></i>
+                    <span>Feed</span>
+
+                </a>
+
+                <a href="../profile/profile.html" class="rev-nav-item rev-nav-profile">
+
+                    <i data-lucide="user-round"></i>
+                    <span>Profile</span>
+
+                </a>
+
+            </nav>
+
+            <div class="header-actions">
+                <button type="button" class="icon-button" aria-label="Notifications" data-notifications><i data-lucide="bell"></i></button>
+                <button type="button" class="login-button" data-logout>Log out</button>
+            </div>
+
+        </div>
+
+    </header>
+
+
+    <!-- LINEUP PAGE -->
+
+    <main class="lineup-page">
+
+        <div class="lineup-container">
+
+            <section class="lineup-hero">
+
+                <span class="lineup-kicker">
+
+                    REVOLUTION / MUSIC EXPERIENCE
+
+                </span>
+
+                <h1>THE LINEUP<span>.</span></h1>
+
+                <p>
+
+                    Find your stage. Feel the music.
+                    Never miss your favorite artist.
+
+                </p>
+
+                <div class="lineup-time">
+
+                    <i data-lucide="clock"></i>
+
+                    <span id="festival-clock">--:--</span>
+
+                    <span>Festival time</span>
+
+                </div>
+
+            </section>
+
+
+            <!-- STAGE FILTERS -->
+
+            <div class="lineup-filters" id="stage-filters">
+
+                <button class="stage-filter active">
+
+                    All stages
+
+                </button>
+
+            </div>
+
+
+            <!-- LIVE PERFORMANCES -->
+
+            <section class="lineup-section">
+
+                <div class="lineup-section-heading">
+
+                    <div>
+
+                        <span class="live-label">
+
+                            <span class="live-dot"></span>
+
+                            LIVE NOW
+
+                        </span>
+
+                        <h2>On stage.</h2>
+
+                    </div>
+
+                </div>
+
+                <div class="stage-grid" id="live-stages">
+
+                    <div class="lineup-empty">
+
+                        Loading festival stages...
+
+                    </div>
+
+                </div>
+
+            </section>
+
+
+            <!-- FESTIVAL SCHEDULE -->
+
+            <section class="lineup-section">
+
+                <div class="lineup-section-heading">
+
+                    <div>
+
+                        <span class="lineup-kicker">
+
+                            PLAN YOUR EXPERIENCE
+
+                        </span>
+
+                        <h2>Stage schedule.</h2>
+
+                    </div>
+
+                    <select id="day-filter" aria-label="Festival day">
+
+                        <option value="all">
+
+                            All days
+
+                        </option>
+
+                    </select>
+
+                </div>
+
+            <div class="lineup-filters">
+                <select class="festival-filter" id="artist-filter" aria-label="Artist"></select>
+                <label><input id="personal-filter" type="checkbox"> My schedule</label>
+            </div>
+            <p id="artist-info"></p>
+                <div id="stage-schedule">
+
+                    <div class="lineup-empty">
+
+                        Loading festival schedule...
+
+                    </div>
+
+                </div>
+
+            </section>
+
+            <p class="lineup-development" id="lineup-zone"></p>
+
+        </div>
+
+    </main>
+
+</body>
+
+</html>

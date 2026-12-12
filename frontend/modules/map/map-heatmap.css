@@ -1,0 +1,616 @@
+
+/* =========================================
+   REVOLUTION — LIVE CROWD DENSITY
+   ========================================= */
+
+.rev-heatmap-controls {
+    --heatmap-purple: #a855f7;
+    --heatmap-pink: #e879d4;
+    --heatmap-text: #fcf7ff;
+    --heatmap-muted: #c6b3db;
+
+    margin-bottom: 16px;
+    color: var(--heatmap-text);
+}
+
+.rev-heatmap-controls *,
+.rev-heatmap-controls *::before,
+.rev-heatmap-controls *::after {
+    box-sizing: border-box;
+}
+
+/* =========================================
+   TOP CONTROLS
+   ========================================= */
+
+.rev-heatmap-top {
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 12px;
+}
+
+.rev-heatmap-toggle {
+    display: flex;
+    align-items: center;
+    gap: 13px;
+
+    min-height: 64px;
+    min-width: 265px;
+
+    padding: 10px 15px;
+
+    background: linear-gradient(
+        125deg,
+        #50316f,
+        #39244f
+    );
+
+    border: 1px solid rgba(200, 150, 255, .22);
+    border-radius: 10px;
+
+    color: #ffffff;
+
+    font-family: inherit;
+    text-align: left;
+
+    cursor: pointer;
+
+    transition:
+        background .3s ease,
+        border-color .3s ease,
+        box-shadow .3s ease,
+        transform .25s ease;
+}
+
+.rev-heatmap-toggle:hover {
+    transform: translateY(-2px);
+
+    border-color: rgba(210, 165, 255, .55);
+
+    box-shadow:
+        0 8px 24px rgba(0, 0, 0, .15);
+}
+
+.rev-heatmap-toggle.active {
+    background: linear-gradient(
+        125deg,
+        #7938d4,
+        #b14acb,
+        #783ee0
+    );
+
+    background-size: 200% 200%;
+
+    border-color: rgba(232, 190, 255, .55);
+
+    box-shadow:
+        0 6px 25px rgba(168, 85, 247, .23);
+
+    animation:
+        revHeatmapGradient 9s ease infinite;
+}
+
+.rev-heatmap-icon {
+    width: 39px;
+    height: 39px;
+
+    flex-shrink: 0;
+
+    display: grid;
+    place-items: center;
+
+    background: rgba(255, 255, 255, .10);
+
+    border: 1px solid rgba(255, 255, 255, .12);
+    border-radius: 9px;
+}
+
+.rev-heatmap-icon svg {
+    width: 21px;
+    height: 21px;
+
+    color: #e0b5ff;
+
+    transition: color .3s ease;
+}
+
+.rev-heatmap-toggle.active .rev-heatmap-icon svg {
+    color: #ffdb91;
+
+    filter: drop-shadow(
+        0 0 7px rgba(255, 174, 66, .55)
+    );
+}
+
+.rev-heatmap-button-text {
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+
+    flex: 1;
+}
+
+.rev-heatmap-button-text strong {
+    font-size: 13px;
+    font-weight: 650;
+}
+
+.rev-heatmap-button-text small {
+    color: rgba(255, 255, 255, .65);
+    font-size: 11px;
+}
+
+/* =========================================
+   ANIMATED SWITCH
+   ========================================= */
+
+.rev-heatmap-switch {
+    position: relative;
+
+    width: 37px;
+    height: 22px;
+
+    flex-shrink: 0;
+
+    background: rgba(0, 0, 0, .25);
+
+    border: 1px solid rgba(255, 255, 255, .15);
+    border-radius: 30px;
+
+    transition: background .3s ease;
+}
+
+.rev-heatmap-switch > span {
+    position: absolute;
+
+    top: 3px;
+    left: 3px;
+
+    width: 14px;
+    height: 14px;
+
+    background: #cbb8df;
+    border-radius: 50%;
+
+    transition:
+        transform .3s ease,
+        background .3s ease;
+}
+
+.rev-heatmap-toggle.active .rev-heatmap-switch {
+    background: rgba(74, 222, 128, .30);
+}
+
+.rev-heatmap-toggle.active .rev-heatmap-switch > span {
+    transform: translateX(15px);
+
+    background: #ffffff;
+
+    box-shadow:
+        0 0 8px rgba(255, 255, 255, .45);
+}
+
+/* =========================================
+   DEMO INDICATOR
+   ========================================= */
+
+.rev-heatmap-demo {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+
+    padding: 10px 13px;
+
+    color: #cdb5e9;
+
+    background: rgba(168, 85, 247, .07);
+
+    border: 1px dashed rgba(200, 150, 255, .25);
+    border-radius: 7px;
+
+    font-size: 10px;
+    font-weight: 650;
+    letter-spacing: .8px;
+}
+
+.rev-heatmap-demo > span {
+    width: 7px;
+    height: 7px;
+
+    background: #c084fc;
+    border-radius: 50%;
+}
+
+/* =========================================
+   HEATMAP PANEL
+   ========================================= */
+
+.rev-heatmap-panel {
+    position: relative;
+    overflow: hidden;
+
+    margin-top: 12px;
+    padding: 23px;
+
+    background: linear-gradient(
+        135deg,
+        #50316d,
+        #3b2755 55%,
+        #45285e
+    );
+
+    border: 1px solid rgba(200, 150, 255, .20);
+    border-radius: 12px;
+
+    box-shadow:
+        0 12px 30px rgba(20, 10, 35, .15);
+
+    animation:
+        revHeatmapFade .4s ease both;
+}
+
+.rev-heatmap-panel[hidden] {
+    display: none !important;
+}
+
+.rev-heatmap-panel::before {
+    content: "";
+
+    position: absolute;
+    top: -110px;
+    right: -80px;
+
+    width: 280px;
+    height: 280px;
+
+    background: radial-gradient(
+        circle,
+        rgba(192, 132, 252, .13),
+        transparent 70%
+    );
+
+    pointer-events: none;
+}
+
+.rev-heatmap-panel-header {
+    position: relative;
+
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    gap: 15px;
+
+    margin-bottom: 24px;
+}
+
+.rev-heatmap-kicker {
+    display: block;
+
+    margin-bottom: 7px;
+
+    color: #d3a6ff;
+
+    font-size: 9px;
+    font-weight: 700;
+    letter-spacing: 1.7px;
+}
+
+.rev-heatmap-panel-header h3 {
+    margin: 0;
+
+    color: #ffffff;
+
+    font-family: "Space Grotesk", sans-serif;
+    font-size: 23px;
+    font-weight: 650;
+}
+
+/* =========================================
+   LIVE INDICATOR
+   ========================================= */
+
+.rev-heatmap-live {
+    display: inline-flex;
+    align-items: center;
+    gap: 7px;
+
+    padding: 8px 11px;
+
+    background: rgba(74, 222, 128, .08);
+
+    border: 1px solid rgba(74, 222, 128, .22);
+    border-radius: 6px;
+
+    color: #9af4b7;
+
+    font-size: 9px;
+    font-weight: 700;
+    letter-spacing: .7px;
+}
+
+.rev-heatmap-live > span {
+    width: 7px;
+    height: 7px;
+
+    background: #4ade80;
+    border-radius: 50%;
+
+    box-shadow:
+        0 0 10px rgba(74, 222, 128, .55);
+
+    animation:
+        revHeatmapPulse 2s infinite;
+}
+
+/* =========================================
+   DENSITY LEGEND
+   ========================================= */
+
+.rev-heatmap-legend {
+    position: relative;
+
+    margin-bottom: 22px;
+}
+
+.rev-heatmap-gradient {
+    width: 100%;
+    height: 13px;
+
+    background: linear-gradient(
+        90deg,
+        #22c55e 0%,
+        #84cc16 25%,
+        #facc15 48%,
+        #f97316 73%,
+        #ef4444 100%
+    );
+
+    border-radius: 20px;
+
+    box-shadow:
+        0 0 20px rgba(249, 115, 22, .10);
+}
+
+.rev-heatmap-labels {
+    display: grid;
+    grid-template-columns: repeat(4, 1fr);
+
+    margin-top: 10px;
+
+    color: #d6c6e7;
+
+    font-size: 11px;
+}
+
+.rev-heatmap-labels span:nth-child(2),
+.rev-heatmap-labels span:nth-child(3) {
+    text-align: center;
+}
+
+.rev-heatmap-labels span:last-child {
+    text-align: right;
+}
+
+/* =========================================
+   OPACITY CONTROL
+   ========================================= */
+
+.rev-heatmap-bottom {
+    display: flex;
+    align-items: flex-end;
+    justify-content: space-between;
+    gap: 30px;
+
+    padding-top: 18px;
+
+    border-top:
+        1px solid rgba(255, 255, 255, .09);
+}
+
+.rev-heatmap-opacity {
+    width: 100%;
+    max-width: 360px;
+}
+
+.rev-heatmap-opacity label {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+
+    margin-bottom: 6px;
+
+    color: #e5d6f5;
+
+    font-size: 12px;
+    font-weight: 500;
+}
+
+.rev-heatmap-opacity label svg {
+    width: 15px;
+    height: 15px;
+
+    color: #c084fc;
+}
+
+.rev-heatmap-slider {
+    display: flex;
+    align-items: center;
+    gap: 14px;
+}
+
+.rev-heatmap-slider input {
+    width: 100%;
+    height: 36px;
+
+    padding: 0;
+
+    accent-color: #c084fc;
+
+    cursor: pointer;
+}
+
+.rev-heatmap-slider > span {
+    min-width: 38px;
+
+    color: #ffffff;
+
+    font-size: 12px;
+    font-weight: 600;
+    font-variant-numeric: tabular-nums;
+}
+
+.rev-heatmap-updated {
+    display: flex;
+    align-items: center;
+    gap: 7px;
+
+    padding-bottom: 11px;
+
+    color: #c6b3db;
+
+    font-size: 11px;
+    white-space: nowrap;
+    font-variant-numeric: tabular-nums;
+}
+
+.rev-heatmap-updated svg {
+    width: 13px;
+    height: 13px;
+
+    color: #c084fc;
+}
+
+.rev-heatmap-disclaimer {
+    margin: 12px 0 0;
+
+    color: #c6b3db;
+
+    font-size: 11px;
+    line-height: 1.6;
+}
+
+/* =========================================
+   ANIMATIONS
+   ========================================= */
+
+@keyframes revHeatmapGradient {
+
+    0%, 100% {
+        background-position: 0% 50%;
+    }
+
+    50% {
+        background-position: 100% 50%;
+    }
+}
+
+@keyframes revHeatmapFade {
+
+    from {
+        opacity: 0;
+        transform: translateY(-6px);
+    }
+
+    to {
+        opacity: 1;
+        transform: translateY(0);
+    }
+}
+
+@keyframes revHeatmapPulse {
+
+    0%, 100% {
+        box-shadow:
+            0 0 0 0 rgba(74, 222, 128, .4);
+    }
+
+    50% {
+        box-shadow:
+            0 0 0 5px rgba(74, 222, 128, 0);
+    }
+}
+
+/* =========================================
+   MOBILE
+   ========================================= */
+
+@media (max-width: 600px) {
+
+    .rev-heatmap-controls {
+        margin-bottom: 12px;
+    }
+
+    .rev-heatmap-top {
+        gap: 8px;
+    }
+
+    .rev-heatmap-toggle {
+        width: 100%;
+        min-width: 0;
+        min-height: 60px;
+
+        padding: 10px 13px;
+    }
+
+    .rev-heatmap-demo {
+        padding: 7px 10px;
+        font-size: 9px;
+    }
+
+    .rev-heatmap-panel {
+        padding: 17px;
+        border-radius: 10px;
+    }
+
+    .rev-heatmap-panel-header {
+        margin-bottom: 20px;
+    }
+
+    .rev-heatmap-panel-header h3 {
+        font-size: 20px;
+    }
+
+    .rev-heatmap-kicker {
+        font-size: 8px;
+        letter-spacing: 1px;
+    }
+
+    .rev-heatmap-live {
+        font-size: 8px;
+        padding: 7px 8px;
+    }
+
+    .rev-heatmap-labels {
+        font-size: 10px;
+    }
+
+    .rev-heatmap-bottom {
+        flex-direction: column;
+        align-items: stretch;
+        gap: 8px;
+    }
+
+    .rev-heatmap-opacity {
+        max-width: none;
+    }
+
+    .rev-heatmap-slider input {
+        height: 44px;
+    }
+
+    .rev-heatmap-updated {
+        padding-bottom: 0;
+    }
+}
+
+@media (prefers-reduced-motion: reduce) {
+
+    .rev-heatmap-controls *,
+    .rev-heatmap-controls *::before,
+    .rev-heatmap-controls *::after {
+
+        animation: none !important;
+        transition: none !important;
+    }
+}

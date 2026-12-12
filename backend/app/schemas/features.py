@@ -208,11 +208,27 @@ class AnnouncementCreate(BaseModel):
     status: Literal["DRAFT", "SCHEDULED", "PUBLISHED", "ARCHIVED"] = "DRAFT"
     publish_at: datetime | None = None
     expires_at: datetime | None = None
+    target_user_ids: list[UUID] | None = Field(default=None, max_length=500)
+
+    @field_validator("target_user_ids")
+    @classmethod
+    def selected_audience_must_be_nonempty_and_unique(cls, value: list[UUID] | None) -> list[UUID] | None:
+        if value is not None and (not value or len(set(value)) != len(value)):
+            raise ValueError("target_user_ids must contain unique user IDs")
+        return value
 
     @field_validator("publish_at", "expires_at")
     @classmethod
     def datetimes_are_utc(cls, value: datetime | None) -> datetime | None:
         return _require_utc(value) if value is not None else None
+
+    @model_validator(mode="after")
+    def publication_fields_are_consistent(self):
+        if self.expires_at is not None and self.publish_at is not None and self.expires_at <= self.publish_at:
+            raise ValueError("expires_at must be later than publish_at")
+        if self.status == "SCHEDULED" and self.publish_at is None:
+            raise ValueError("publish_at is required for scheduled announcements")
+        return self
 
 
 class AnnouncementPatch(BaseModel):
@@ -224,11 +240,25 @@ class AnnouncementPatch(BaseModel):
     status: Literal["DRAFT", "SCHEDULED", "PUBLISHED", "ARCHIVED"] | None = None
     publish_at: datetime | None = None
     expires_at: datetime | None = None
+    target_user_ids: list[UUID] | None = Field(default=None, max_length=500)
+
+    @field_validator("target_user_ids")
+    @classmethod
+    def selected_audience_must_be_nonempty_and_unique(cls, value: list[UUID] | None) -> list[UUID] | None:
+        if value is not None and (not value or len(set(value)) != len(value)):
+            raise ValueError("target_user_ids must contain unique user IDs")
+        return value
 
     @field_validator("publish_at", "expires_at")
     @classmethod
     def datetimes_are_utc(cls, value: datetime | None) -> datetime | None:
         return _require_utc(value) if value is not None else None
+
+    @model_validator(mode="after")
+    def expiry_must_follow_publication(self):
+        if self.expires_at is not None and self.publish_at is not None and self.expires_at <= self.publish_at:
+            raise ValueError("expires_at must be later than publish_at")
+        return self
 
 
 class AnnouncementOut(ORMModel):

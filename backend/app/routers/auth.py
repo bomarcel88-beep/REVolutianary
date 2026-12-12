@@ -5,11 +5,13 @@ from sqlalchemy.orm import Session
 
 from app.core.database import get_db
 from app.core.dependencies import require_user
-from app.core.rate_limit import enforce_login_rate_limit
+from app.core.rate_limit import enforce_login_rate_limit, enforce_registration_rate_limit
 from app.models.user import User, UserRole
-from app.schemas.auth import AuthTokenResponse, LoginRequest, RefreshTokenRequest
+from app.schemas.auth import AuthTokenResponse, LoginRequest, RefreshTokenRequest, RegisterRequest
 from app.schemas.user import UserPublic
 from app.services.auth_service import (
+    AccountAlreadyExists,
+    register_participant,
     AuthenticationFailed,
     authenticate,
     revoke_refresh_token,
@@ -17,6 +19,16 @@ from app.services.auth_service import (
 )
 
 router = APIRouter(prefix="/auth", tags=["user authentication"])
+
+
+@router.post("/register", status_code=201, response_model=AuthTokenResponse,
+             dependencies=[Depends(enforce_registration_rate_limit)])
+def register(payload: RegisterRequest, db: Session = Depends(get_db)) -> AuthTokenResponse:
+    try:
+        return register_participant(db, email=str(payload.email), username=payload.username,
+                                    password=payload.password.get_secret_value())
+    except AccountAlreadyExists:
+        raise HTTPException(409, "Email or username already in use.") from None
 
 
 @router.post(

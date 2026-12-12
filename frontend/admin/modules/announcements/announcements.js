@@ -3,9 +3,9 @@
 
 const Announcements = (() => {
 
-    const STORAGE_KEY = "revolution_announcements_v1";
 
-    const TIME_ZONE = "Europe/Bucharest";
+    let TIME_ZONE = "UTC";
+    let participants = [];
 
     const TYPES = {
         notification: "Notification",
@@ -13,6 +13,7 @@ const Announcements = (() => {
     };
 
     const PRIORITIES = {
+        low: "Low",
         normal: "Normal",
         important: "Important",
         urgent: "Urgent"
@@ -100,7 +101,8 @@ const Announcements = (() => {
     // DATE AND TIME
     // =====================================
 
-    const formatter = new Intl.DateTimeFormat(
+    let formatter;
+    const buildFormatter = () => new Intl.DateTimeFormat(
         "en-GB",
         {
             timeZone: TIME_ZONE,
@@ -220,12 +222,13 @@ const Announcements = (() => {
 
     function fromApiAnnouncement(row) {
         const status = String(row.status || "DRAFT").toLowerCase();
-        const priority = ({ LOW: "normal", NORMAL: "normal", HIGH: "important", URGENT: "urgent" })[row.priority] || "normal";
-        const extra = row.extra_data || row;
+        const priority = ({ LOW: "low", NORMAL: "normal", HIGH: "important", URGENT: "urgent" })[row.priority] || "normal";
+
         return {
             ...row,
             id: String(row.id),
-            type: extra.module_type === "popup" ? "popup" : "notification",
+            type: "popup",
+            category: row.type,
             priority,
             status,
             publishAt: row.publish_at ? Date.parse(row.publish_at) : null,
@@ -243,13 +246,16 @@ const Announcements = (() => {
                 createPath: "/api/v1/admin/notifications",
                 updatePath: item => `/api/v1/admin/notifications/${item.id}`,
                 deletePath: item => `/api/v1/admin/notifications/${item.id}`,
-                toPayload: item => ({
+                toPayload: (item, previous) => ({
                     title: item.title,
                     message: item.message,
-                    type: "GENERAL",
-                    priority: ({ normal: "NORMAL", important: "HIGH", urgent: "URGENT" })[item.priority] || "NORMAL",
+                    type: item.category,
+                    ...(["published","archived"].includes(previous?.status) ? {} :
+                        {target_user_ids: item.target_user_ids?.length ? item.target_user_ids : null}),
+                    priority: ({ low: "LOW", normal: "NORMAL", important: "HIGH", urgent: "URGENT" })[item.priority] || "NORMAL",
                     status: ({ published: "PUBLISHED", scheduled: "SCHEDULED", draft: "DRAFT", archived: "ARCHIVED" })[item.status] || "DRAFT",
-                    publish_at: item.publishAt ? new Date(item.publishAt).toISOString() : null,
+                    publish_at: item.status === "published" && previous?.status !== "published" ? null :
+                        (item.publishAt ? new Date(item.publishAt).toISOString() : null),
                     expires_at: item.expiresAt ? new Date(item.expiresAt).toISOString() : null,
                     module_type: item.type
                 }),
@@ -285,14 +291,7 @@ const Announcements = (() => {
             return "expired";
         }
 
-        if (
-            item.publishAt !== null &&
-            now < item.publishAt
-        ) {
-            return "scheduled";
-        }
-
-        return "published";
+        return item.status;
 
     }
 
@@ -329,7 +328,7 @@ const Announcements = (() => {
         const priorityOrder = {
             urgent: 0,
             important: 1,
-            normal: 2
+            normal: 2, low: 3
         };
 
         return getAnnouncements()
@@ -650,7 +649,7 @@ const Announcements = (() => {
                         type="text"
                         id="announcement-title"
                         placeholder="e.g. Main Stage update"
-                        maxlength="80"
+                        maxlength="180"
                         required
                     >
 
@@ -692,11 +691,6 @@ const Announcements = (() => {
 
                         <select id="announcement-type">
 
-                            <option value="notification">
-
-                                Notification
-
-                            </option>
 
                             <option value="popup">
 
@@ -717,7 +711,7 @@ const Announcements = (() => {
                         </label>
 
                         <select id="announcement-priority">
-
+                                    <option value="low">Low</option>
                             <option value="normal">
 
                                 Normal
@@ -742,6 +736,13 @@ const Announcements = (() => {
 
                 </div>
 
+                    <div class="announcement-field">
+                        <label for="announcement-category">Category</label>
+                        <select id="announcement-category">
+                            <option>GENERAL</option><option>SCHEDULE</option><option>ARTIST</option>
+                            <option>WEATHER</option><option>SAFETY</option><option>EMERGENCY</option>
+                        </select>
+                    </div>
                 <div class="announcement-field">
 
                     <label for="announcement-audience">
@@ -750,11 +751,8 @@ const Announcements = (() => {
 
                     </label>
 
-                    <input
-                        id="announcement-audience"
-                        value="All participants"
-                        readonly
-                    >
+                        <select id="announcement-audience" multiple size="4"></select>
+                        <small>Leave empty for all participants.</small>
 
                 </div>
 
@@ -815,7 +813,7 @@ const Announcements = (() => {
 
                     <small>
 
-                        Festival time: Europe/Bucharest.
+                        Festival time: ${escapeHTML(TIME_ZONE)}.
 
                     </small>
 
@@ -839,7 +837,7 @@ const Announcements = (() => {
                         Leave empty to keep the announcement active
                         until you unpublish it.
 
-                        Time zone: Europe/Bucharest.
+                        Time zone: ${escapeHTML(TIME_ZONE)}.
 
                     </small>
 
@@ -1188,7 +1186,7 @@ const Announcements = (() => {
 
                         <i data-lucide="users"></i>
 
-                        All participants
+                            ${item.target?.scope === "SELECTED" ? "Selected participants" : "All participants"} · ${escapeHTML(item.category)}
 
                     </div>
 
@@ -1255,10 +1253,10 @@ const Announcements = (() => {
                         <button
                             type="button"
                             class="announcement-action danger"
-                            data-announcement-action="delete"
+                            data-announcement-action="delete" ${status === "archived" ? "disabled" : ""}
                             data-announcement-id="${escapeHTML(item.id)}"
-                            title="Delete"
-                            aria-label="Delete announcement"
+                            title="Archive"
+                            aria-label="Archive announcement"
                         >
 
                             <i data-lucide="trash-2"></i>
@@ -1427,8 +1425,16 @@ const Announcements = (() => {
         el("announcement-message").value =
             item?.message || "";
 
-        el("announcement-type").value =
-            item?.type || "notification";
+        el("announcement-type").value = "popup";
+        el("announcement-category").value = item?.category || "GENERAL";
+        const audience = el("announcement-audience");
+        audience.disabled = ["published","archived"].includes(item?.status);
+        audience.replaceChildren();
+        for (const user of participants) {
+            const option = new Option(user.username || user.display_name || user.id, user.id);
+            option.selected = !!item?.target_user_ids?.includes(user.id);
+            audience.add(option);
+        }
 
         el("announcement-priority").value =
             item?.priority || "normal";
@@ -1526,10 +1532,10 @@ const Announcements = (() => {
             "announcement-priority"
         ).value;
 
-        if (!title || title.length > 80) {
+        if (!title || title.length > 180) {
 
             showError(
-                "Enter a title between 1 and 80 characters."
+                "Enter a title between 1 and 180 characters."
             );
 
             return null;
@@ -1567,7 +1573,8 @@ const Announcements = (() => {
 
             priority,
 
-            audience: "all"
+            category: el("announcement-category").value,
+            target_user_ids: Array.from(el("announcement-audience").selectedOptions, o => o.value)
 
         };
 
@@ -1577,9 +1584,12 @@ const Announcements = (() => {
     // SAVE ANNOUNCEMENT
     // =====================================
 
-    async function saveAnnouncement(event) {
-
+    function saveAnnouncement(event) {
         event.preventDefault();
+        return submitOnce(event.currentTarget, saveAnnouncementOnce);
+    }
+
+    async function saveAnnouncementOnce() {
 
         clearError();
 
@@ -1713,7 +1723,7 @@ const Announcements = (() => {
         }
 
         const item = {
-
+            ...existing,
             id: existing?.id || generateId(),
 
             ...content,
@@ -1739,7 +1749,7 @@ const Announcements = (() => {
 
                 mode === "now"
 
-                    ? `Publish "${item.title}" to all participants?`
+                ? `Publish "${item.title}" to ${item.target_user_ids.length || "all"} participants?`
 
                     : `Schedule "${item.title}" for ${formatDate(publishAt)}?`
 
@@ -1999,7 +2009,7 @@ const Announcements = (() => {
 
         const confirmed = window.confirm(
 
-            `Permanently delete "${item.title}"?`
+            `Deactivate "${item.title}"?`
 
         );
 
@@ -2011,13 +2021,14 @@ const Announcements = (() => {
 
         if (!await commitAnnouncements(next)) return;
 
+        announcements.push({...item, status:"archived"});
         renderAll();
 
         activity(
-            `Deleted announcement: ${item.title}.`
+            `Archived announcement: ${item.title}.`
         );
 
-        notify("Announcement deleted.");
+        notify("Announcement archived.");
 
     }
 
@@ -2220,7 +2231,16 @@ const Announcements = (() => {
 
     let lastStatusSignature = "";
 
-    function refreshStatuses() {
+    async function refreshStatuses() {
+        if (!section || section.hidden || modal?.open || document.hidden) return;
+        const previous = announcements;
+        if (previous.some(item => item.status === "scheduled" && item.publishAt <= Date.now())) {
+            try {
+                const rows = await HackstageAPI.getAll("/api/v1/admin/notifications");
+                if (announcements !== previous || modal?.open) return;
+                announcements = rows.map(fromApiAnnouncement);
+            } catch (error) { notify(error.message); return; }
+        }
 
         const signature = getAnnouncements()
 
@@ -2267,7 +2287,9 @@ const Announcements = (() => {
     // =====================================
 
     async function init() {
-
+        const festival = await HackstageAPI.get("/api/v1/festivals/active");
+        TIME_ZONE = festival.timezone;
+        formatter = buildFormatter();
         if (!section) {
 
             createSection();
@@ -2279,7 +2301,11 @@ const Announcements = (() => {
         }
 
         try {
-            announcements = (await window.HackstageAPI.getAll("/api/v1/admin/notifications")).map(fromApiAnnouncement);
+            const [rows, people] = await Promise.all([
+                HackstageAPI.getAll("/api/v1/admin/notifications"), HackstageAPI.getAll("/api/v1/participants")
+            ]);
+            participants = people.filter(p => p.status === "active");
+            announcements = rows.map(fromApiAnnouncement);
             section.hidden = false;
             renderAll();
         } catch (error) {
@@ -2329,8 +2355,7 @@ const Announcements = (() => {
 })();
 
 
-// Refresh publication status independently of navigation.
-Announcements.refreshStatuses();
+// Check the scheduler's persisted status instead of publishing from the browser clock.
 setInterval(Announcements.refreshStatuses, 10000);
 document.addEventListener("visibilitychange", () => {
     if (!document.hidden) Announcements.refreshStatuses();

@@ -1,0 +1,473 @@
+
+/* ==========================================
+   REVOLUTION — UNIVERSAL NAVIGATION
+   ========================================== */
+
+:root {
+    --header-height: 76px;
+    --nav-accent: #9c68ef;
+    --nav-active: #c9a5ff;
+}
+
+/* Disable the old bottom navigation */
+
+.mobile-navigation {
+    display: none !important;
+}
+
+body {
+    padding-bottom: 0 !important;
+}
+
+
+/* ==========================================
+   HEADER
+   ========================================== */
+
+.header {
+    position: fixed;
+    top: 0;
+    left: 0;
+    right: 0;
+
+    z-index: 100;
+
+    background: rgba(16, 16, 18, .86);
+
+    backdrop-filter: blur(20px);
+    -webkit-backdrop-filter: blur(20px);
+
+    border-bottom: 1px solid rgba(255, 255, 255, .07);
+
+    transition:
+        background .3s ease,
+        box-shadow .3s ease;
+}
+
+.header.scrolled {
+    background: rgba(16, 16, 18, .97);
+
+    box-shadow:
+        0 8px 30px rgba(0, 0, 0, .15);
+}
+
+.header-container {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+
+    gap: 20px;
+
+    min-height: 76px;
+}
+
+
+/* ==========================================
+   NAVIGATION ITEMS
+   ========================================== */
+
+.rev-navigation {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+
+    gap: 6px;
+}
+
+.rev-nav-item {
+    position: relative;
+
+    display: flex;
+    align-items: center;
+    justify-content: center;
+
+    gap: 7px;
+
+    min-height: 44px;
+    padding: 10px 12px;
+
+    border: 0;
+    border-radius: 5px;
+
+    background: transparent;
+    color: #a4a2ac;
+
+    font-family: "Inter", sans-serif;
+    font-size: 13px;
+    font-weight: 500;
+
+    text-decoration: none;
+    white-space: nowrap;
+
+    cursor: pointer;
+
+    transition:
+        color .25s ease,
+        background .25s ease,
+        transform .25s ease;
+}
+
+.rev-nav-item svg {
+    width: 17px;
+    height: 17px;
+
+    stroke-width: 1.7;
+
+    transition:
+        transform .3s ease,
+        color .3s ease;
+}
+
+.rev-nav-item::after {
+    content: "";
+
+    position: absolute;
+    bottom: 0;
+    left: 25%;
+    right: 25%;
+
+    height: 2px;
+
+    background: #9333ea;
+
+    box-shadow: 0 0 8px #9333ea70;
+
+    transform: scaleX(0);
+
+    transition: transform .3s ease;
+}
+
+
+/* ==========================================
+   ACTIVE NAVIGATION
+   ========================================== */
+
+.rev-nav-item.active {
+    color: var(--nav-active);
+
+    background: rgba(147, 51, 234, .08);
+}
+
+.rev-nav-item.active::after {
+    transform: scaleX(1);
+}
+
+.rev-nav-item.active svg {
+    color: var(--nav-active);
+}
+
+
+/* ==========================================
+   DESKTOP INTERACTIONS
+   ========================================== */
+
+@media (hover: hover) {
+
+    .rev-nav-item:hover {
+        color: #f5f4f2;
+
+        background: rgba(255, 255, 255, .04);
+    }
+
+    .rev-nav-item:hover svg {
+        color: var(--nav-active);
+
+        transform: translateY(-2px);
+    }
+
+    .rev-nav-item:hover::after {
+        transform: scaleX(.65);
+    }
+
+    .rev-nav-item.active:hover::after {
+        transform: scaleX(1);
+    }
+
+}
+
+.rev-nav-item:active {
+    transform: scale(.95);
+}
+
+.rev-nav-item:focus-visible {
+    outline: 2px solid #bda0f4;
+    outline-offset: 3px;
+}
+
+
+/* ==========================================
+   PROFILE
+   ========================================== */
+
+.rev-nav-profile {
+    margin-left: 5px;
+
+    padding-left: 15px;
+    padding-right: 15px;
+
+    color: #e2d0ff;
+
+    background: rgba(120, 57, 223, .12);
+
+    border: 1px solid rgba(156, 104, 239, .2);
+}
+
+.rev-nav-profile:hover {
+    background: rgba(120, 57, 223, .22);
+}
+
+/* Profile already exists in navigation */
+
+.header-actions .user-avatar {
+    display: none;
+}
+
+
+/* ==========================================
+   SMALL DESKTOP
+   ========================================== */
+
+@media (max-width: 1350px) {
+
+    .rev-navigation {
+        gap: 2px;
+    }
+
+    .rev-nav-item {
+        padding-left: 9px;
+        padding-right: 9px;
+
+        font-size: 12px;
+    }
+
+    .rev-nav-item svg {
+        width: 16px;
+        height: 16px;
+    }
+
+}
+
+
+/* ==========================================
+   TABLET AND MOBILE
+
+   Logo and authentication on first row.
+   Navigation on second row.
+   ========================================== */
+
+@media (max-width: 1150px) {
+
+    :root {
+        --header-height: calc(
+            116px + env(safe-area-inset-top, 0px)
+        );
+    }
+
+    .header {
+        padding-top: env(safe-area-inset-top, 0px);
+    }
+
+    .header-container {
+        display: grid;
+
+        grid-template-columns: minmax(0, 1fr) auto;
+
+        grid-template-areas:
+            "brand actions"
+            "navigation navigation";
+
+        grid-template-rows: 60px 56px;
+
+        gap: 0;
+
+        width: 100%;
+        max-width: none;
+
+        min-height: 116px;
+        height: auto;
+
+        padding: 0 16px;
+    }
+
+    .header-container > .brand {
+        grid-area: brand;
+
+        justify-self: start;
+    }
+
+    .header-actions {
+        grid-area: actions;
+
+        justify-self: end;
+    }
+
+    .rev-navigation {
+        grid-area: navigation;
+
+        display: grid;
+
+        grid-template-columns: repeat(
+            7, minmax(0, 1fr)
+        );
+
+        align-items: stretch;
+
+        width: 100%;
+        min-width: 0;
+        height: 56px;
+
+        gap: 0;
+
+        border-top: 1px solid
+            rgba(255, 255, 255, .06);
+    }
+
+    .rev-nav-item {
+        flex-direction: column;
+
+        gap: 5px;
+
+        padding: 7px 2px 9px;
+
+        min-width: 0;
+
+        font-size: 11px;
+
+        border-radius: 0;
+    }
+
+    .rev-nav-item svg {
+        width: 20px;
+        height: 20px;
+
+        stroke-width: 1.8;
+    }
+
+    .rev-nav-item::after {
+        left: 25%;
+        right: 25%;
+
+        bottom: 0;
+    }
+
+    .rev-nav-item.active {
+        background: transparent;
+    }
+
+    .rev-nav-profile {
+        margin: 0;
+
+        border: none;
+
+        background: transparent;
+    }
+
+    .rev-nav-profile:hover {
+        background: transparent;
+    }
+
+    /* Reserve the additional header height */
+
+    main#home {
+        padding-top: calc(
+            40px + env(safe-area-inset-top, 0px)
+        );
+    }
+
+}
+
+
+/* ==========================================
+   MOBILE
+   ========================================== */
+
+@media (max-width: 600px) {
+
+    .header-container {
+        padding-left: 10px;
+        padding-right: 10px;
+    }
+
+    .header-container > .brand {
+        font-size: 17px;
+    }
+
+    .header-container > .brand svg {
+        width: 22px;
+        height: 22px;
+    }
+
+    .header-actions {
+        gap: 8px;
+    }
+
+    .header-actions .login-button {
+        font-size: 11px;
+    }
+
+    .header-actions .register-button {
+        min-height: 34px;
+
+        padding: 8px 11px;
+
+        font-size: 11px;
+    }
+
+    .header-actions .register-button svg {
+        display: none;
+    }
+
+    .rev-nav-item {
+        font-size: 10px;
+        letter-spacing: -.2px;
+    }
+
+    .rev-nav-item svg {
+        width: 19px;
+        height: 19px;
+    }
+
+}
+
+
+/* ==========================================
+   VERY SMALL PHONES
+   ========================================== */
+
+@media (max-width: 360px) {
+
+    .header-container {
+        padding-left: 6px;
+        padding-right: 6px;
+    }
+
+    .rev-nav-item {
+        font-size: 9px;
+    }
+
+    .header-container > .brand {
+        font-size: 15px;
+    }
+
+}
+
+
+/* ==========================================
+   ACCESSIBILITY
+   ========================================== */
+
+@media (prefers-reduced-motion: reduce) {
+
+    .header,
+    .rev-nav-item,
+    .rev-nav-item svg,
+    .rev-nav-item::after {
+        transition: none;
+    }
+
+    .rev-nav-item:hover svg,
+    .rev-nav-item:active {
+        transform: none;
+    }
+
+}

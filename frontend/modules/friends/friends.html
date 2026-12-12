@@ -1,0 +1,644 @@
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+    <link rel="stylesheet" href="../../live.css">
+    <script defer src="../../api.js"></script>
+    <script defer src="../../live.js"></script>
+
+    <meta charset="UTF-8">
+
+    <meta
+        name="viewport"
+        content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+
+    <meta name="theme-color" content="#30203f">
+
+    <title>Friends — REVOLUTION</title>
+
+    <!-- GOOGLE FONTS -->
+
+    <link rel="preconnect"
+          href="https://fonts.googleapis.com">
+
+    <link rel="preconnect"
+          href="https://fonts.gstatic.com"
+          crossorigin>
+
+    <link
+        href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=Space+Grotesk:wght@400;500;600;700&display=swap"
+        rel="stylesheet">
+
+    <!-- GLOBAL STYLES -->
+
+    <link rel="stylesheet" href="../../style.css">
+
+    <link rel="stylesheet" href="../../navbar.css">
+
+    <!-- FRIENDS STYLES -->
+
+    <link rel="stylesheet" href="friends.css?v=1">
+
+    <!-- BADGE COLLECTION STYLES -->
+
+    <link rel="stylesheet" href="friends-badges.css?v=1">
+
+    <!-- LUCIDE ICONS -->
+
+    <script
+        defer
+        src="https://unpkg.com/lucide@0.468.0/dist/umd/lucide.min.js">
+    </script>
+
+    <!-- FRIENDS MODULE -->
+
+    
+
+    <script defer src="friends.js?v=1"></script>
+
+    <!-- BADGE COLLECTION MODULE -->
+
+    
+
+</head>
+
+<body data-protected-page hidden class="friends-body">
+
+    <!-- =====================================
+         NAVIGATION
+         ===================================== -->
+
+    <header class="header">
+
+        <div class="container header-container">
+
+            <a href="../../index.html"
+               class="brand">
+
+                <i data-lucide="audio-lines"></i>
+
+                REVOLUTION<span>.</span>
+
+            </a>
+
+            <nav class="rev-navigation"
+                 aria-label="Main navigation">
+
+                <!-- HOME -->
+
+                <a href="../../index.html"
+                   class="rev-nav-item">
+
+                    <i data-lucide="house"></i>
+
+                    <span>Home</span>
+
+                </a>
+
+                <!-- LINEUP -->
+
+                <a href="../lineup/lineup.html"
+                   class="rev-nav-item">
+
+                    <i data-lucide="headphones"></i>
+
+                    <span>Lineup</span>
+
+                </a>
+
+                <!-- MAP -->
+
+                <a href="../map/map.html"
+                   class="rev-nav-item">
+
+                    <i data-lucide="map"></i>
+
+                    <span>Map</span>
+
+                </a>
+
+                <!-- FRIENDS -->
+
+                <a href="friends.html"
+                   class="rev-nav-item active"
+                   aria-current="page">
+
+                    <i data-lucide="users"></i>
+
+                    <span>Friends</span>
+
+                </a>
+
+                <!-- GAMES -->
+
+                <a href="../../index.html#arcade"
+                   class="rev-nav-item">
+
+                    <i data-lucide="gamepad-2"></i>
+
+                    <span>Games</span>
+
+                </a>
+
+                <!-- FEED -->
+
+                <a href="../../index.html#feed"
+                   class="rev-nav-item">
+
+                    <i data-lucide="images"></i>
+
+                    <span>Feed</span>
+
+                </a>
+
+                <!-- PROFILE -->
+
+                <a href="../profile/profile.html"
+                   class="rev-nav-item rev-nav-profile">
+
+                    <i data-lucide="user-round"></i>
+
+                    <span>Profile</span>
+
+                </a>
+
+            </nav>
+
+            <!-- HEADER ACTIONS -->
+
+            <div class="header-actions">
+                <button type="button" class="icon-button" aria-label="Notifications" data-notifications><i data-lucide="bell"></i></button>
+                <button type="button" class="login-button" data-logout>Log out</button>
+            </div>
+
+        </div>
+
+    </header>
+
+    <!-- =====================================
+         FRIENDS PAGE
+         ===================================== -->
+
+    <main class="friends-page">
+
+        <div class="friends-container">
+
+            <!-- =================================
+                 HERO
+                 ================================= -->
+
+            <section class="friends-hero">
+
+                <div class="friends-hero-content">
+
+                    <span class="friends-kicker">
+
+                        REVOLUTION / COMMUNITY
+
+                    </span>
+
+                    <h1>YOUR PEOPLE.</h1>
+
+                    <p>
+
+                        Great moments are better together.
+
+                    </p>
+
+                </div>
+
+                <div class="friends-hero-symbol">
+
+                    <i data-lucide="users-round"></i>
+
+                </div>
+
+            </section>
+
+            <!-- =================================
+                 FRIENDS STATISTICS
+                 ================================= -->
+
+            <section class="friends-stats"
+                     aria-label="Friends statistics">
+
+                <!-- TOTAL FRIENDS -->
+
+                <div class="friends-stat">
+
+                    <div class="friends-stat-icon purple">
+
+                        <i data-lucide="users"></i>
+
+                    </div>
+
+                    <div>
+
+                        <strong id="friends-total">
+
+                            0
+
+                        </strong>
+
+                        <span>Friends</span>
+
+                    </div>
+
+                </div>
+
+                <!-- ACTIVE FRIENDS -->
+
+                <div class="friends-stat">
+
+                    <div class="friends-stat-icon green">
+
+                        <i data-lucide="activity"></i>
+
+                    </div>
+
+                    <div>
+
+                        <strong id="friends-active">
+
+                            0
+
+                        </strong>
+
+                        <span>Active now</span>
+
+                    </div>
+
+                </div>
+
+                <!-- PENDING REQUESTS -->
+
+                <div class="friends-stat">
+
+                    <div class="friends-stat-icon pink">
+
+                        <i data-lucide="user-plus"></i>
+
+                    </div>
+
+                    <div>
+
+                        <strong id="friends-pending">
+
+                            0
+
+                        </strong>
+
+                        <span>Requests</span>
+
+                    </div>
+
+                </div>
+
+            </section>
+
+            <!-- =================================
+                 MAIN WORKSPACE
+                 ================================= -->
+
+            <section class="friends-workspace">
+
+                <!-- FRIENDS PANEL -->
+
+                <div class="friends-panel">
+
+                    <div class="friends-panel-header">
+
+                        <div>
+
+                            <span class="friends-kicker">
+
+                                YOUR NETWORK
+
+                            </span>
+
+                            <h2>Stay connected.</h2>
+
+                        </div>
+
+                        <button
+                            type="button"
+                            class="friends-primary"
+                            id="quick-add-friend">
+
+                            <i data-lucide="user-plus"></i>
+
+                            Add friend
+
+                        </button>
+
+                    </div>
+
+                    <!-- =================================
+                         FRIENDS TABS
+                         ================================= -->
+
+                    <div class="friends-tabs"
+                         aria-label="Friend categories">
+
+                        <!-- MY FRIENDS -->
+
+                        <button
+                            type="button"
+                            class="friends-tab active"
+                            data-tab="friends"
+                            aria-pressed="true">
+
+                            <i data-lucide="users"></i>
+
+                            Friends
+
+                        </button>
+
+                        <!-- INCOMING REQUESTS -->
+
+                        <button
+                            type="button"
+                            class="friends-tab"
+                            data-tab="incoming"
+                            aria-pressed="false">
+
+                            <i data-lucide="inbox"></i>
+
+                            Requests
+
+                            <span
+                                id="incoming-badge"
+                                class="friends-count"
+                                hidden>
+
+                                0
+
+                            </span>
+
+                        </button>
+
+                        <!-- SENT REQUESTS -->
+
+                        <button
+                            type="button"
+                            class="friends-tab"
+                            data-tab="outgoing"
+                            aria-pressed="false">
+
+                            <i data-lucide="send"></i>
+
+                            Sent
+
+                        </button>
+
+                        <!-- DISCOVER USERS -->
+
+                        <button
+                            type="button"
+                            class="friends-tab"
+                            data-tab="discover"
+                            aria-pressed="false">
+
+                            <i data-lucide="search"></i>
+
+                            Discover
+
+                        </button>
+
+                    </div>
+
+                    <!-- =================================
+                         SEARCH
+                         ================================= -->
+
+                    <div class="friends-search">
+
+                        <i data-lucide="search"></i>
+
+                        <input
+                            type="search"
+                            id="friends-search" maxlength="80"
+                            placeholder="Search friends..."
+                            aria-label="Search users"
+                            autocomplete="off">
+
+                    </div>
+
+                    <!-- =================================
+                         DYNAMIC FRIENDS LIST
+                         ================================= -->
+
+                    <div
+                        class="friends-list"
+                        id="friends-list">
+
+                        <p>
+
+                            Loading your friends...
+
+                        </p>
+
+                    </div>
+
+                </div>
+
+                <!-- =================================
+                     SIDEBAR
+                     ================================= -->
+
+                <aside class="friends-sidebar">
+
+                    <!-- FESTIVAL MAP -->
+
+                    <section class="friends-side-card">
+
+                        <div class="friends-side-icon">
+
+                            <i data-lucide="map-pinned"></i>
+
+                        </div>
+
+                    <h3>Explore the festival.</h3>
+
+                        <p>
+
+                        Friend locations on the map are simulated.
+
+                        </p>
+
+                        <a
+                            href="../map/map.html"
+                            class="friends-secondary">
+
+                            Open festival map
+
+                            <i data-lucide="arrow-up-right"></i>
+
+                        </a>
+
+                    </section>
+
+                    <!-- LOCATION PRIVACY -->
+
+                    <section class="friends-side-card">
+
+                        <div class="friends-side-icon">
+
+                            <i data-lucide="shield-check"></i>
+
+                        </div>
+
+                        <h3>Privacy comes first.</h3>
+
+                        <p>
+
+                            Becoming friends does not
+                            automatically share your location.
+
+                        </p>
+
+                        <a
+                            href="../map/map.html"
+                            class="friends-secondary">
+
+                        Map demo
+
+                            <i data-lucide="arrow-right"></i>
+
+                        </a>
+
+                    </section>
+
+                </aside>
+
+            </section>
+
+            <p class="friends-development">Live locations and presence are unavailable.</p>
+
+        </div>
+
+    </main>
+
+    <!-- =====================================
+         FRIEND PROFILE DIALOG
+         ===================================== -->
+
+    <dialog
+        class="friends-dialog"
+        id="friend-profile-dialog"
+        aria-label="Friend profile">
+
+        <!-- CLOSE PROFILE -->
+
+        <button
+            type="button"
+            class="friends-dialog-close"
+            data-close-dialog="friend-profile-dialog"
+            aria-label="Close profile">
+
+            <i data-lucide="x"></i>
+
+        </button>
+
+        <!--
+            Profile content is generated by friends.js.
+
+            The compact badge preview is automatically
+            inserted by friends-badges.js.
+
+            Maximum 3 visible badges.
+            Remaining badges appear in a separate
+            scrollable collection dialog.
+        -->
+
+        <div id="friend-profile-content"></div>
+
+    </dialog>
+
+    <!-- =====================================
+         REMOVE FRIEND CONFIRMATION
+         ===================================== -->
+
+    <dialog
+        class="friends-dialog friends-confirm-dialog"
+        id="remove-friend-dialog"
+        aria-labelledby="remove-friend-title">
+
+        <div class="friends-confirm-icon">
+
+            <i data-lucide="user-minus"></i>
+
+        </div>
+
+        <h2 id="remove-friend-title">
+
+            Remove friend?
+
+        </h2>
+
+        <p id="remove-friend-description"></p>
+
+        <div class="friends-confirm-actions">
+
+            <button
+                type="button"
+                class="friends-secondary"
+                data-close-dialog="remove-friend-dialog">
+
+                Cancel
+
+            </button>
+
+            <button
+                type="button"
+                class="friends-danger"
+                id="confirm-remove-friend">
+
+                Remove
+
+            </button>
+
+        </div>
+
+    </dialog>
+
+    <!-- =====================================
+         BADGE COLLECTION
+         ===================================== -->
+
+    <!--
+        The badge collection dialog is generated
+        automatically by friends-badges.js.
+
+        Features:
+
+        - Maximum 3 badges in friend profile
+        - View all button
+        - Additional badge counter
+        - Scrollable badge collection
+        - Search badges
+        - Rarity filters
+        - Badge details
+        - Mobile bottom sheet
+    -->
+
+    <!-- =====================================
+         NOTIFICATION TOAST
+         ===================================== -->
+
+    <div
+        id="friends-toast"
+        class="friends-toast"
+        role="status"
+        aria-live="polite"
+        hidden>
+
+        <i data-lucide="check-circle"></i>
+
+        <span id="friends-toast-message"></span>
+
+    </div>
+
+</body>
+
+</html>

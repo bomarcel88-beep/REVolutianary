@@ -1,0 +1,463 @@
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+    <link rel="stylesheet" href="../../live.css">
+    <script defer src="../../api.js"></script>
+    <script defer src="../../live.js"></script>
+
+    <meta charset="UTF-8">
+
+    <meta
+        name="viewport"
+        content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+
+    <meta name="theme-color" content="#38224f">
+
+    <title>Festival Map — REVOLUTION</title>
+
+    <!-- GOOGLE FONTS -->
+
+    <link rel="preconnect"
+          href="https://fonts.googleapis.com">
+
+    <link rel="preconnect"
+          href="https://fonts.gstatic.com"
+          crossorigin>
+
+    <link
+        href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=Space+Grotesk:wght@400;500;600;700;800&display=swap"
+        rel="stylesheet">
+
+    <!-- MAPLIBRE -->
+
+    <link
+        rel="stylesheet"
+        href="https://unpkg.com/maplibre-gl@4.7.1/dist/maplibre-gl.css">
+
+    <!-- GLOBAL STYLES -->
+
+    <link rel="stylesheet" href="../../style.css">
+    <link rel="stylesheet" href="../../navbar.css">
+
+    <!-- MAP STYLES -->
+
+    <link rel="stylesheet" href="map.css">
+    <link rel="stylesheet" href="map-gps.css">
+    <link rel="stylesheet" href="map-popups.css">
+    <link rel="stylesheet" href="map-friends.css">
+    <link rel="stylesheet" href="map-heatmap.css?v=1">
+    <link rel="stylesheet" href="map-ghost.css?v=1">
+    <link rel="stylesheet" href="map-compact.css?v=1">
+
+    <!-- EXTERNAL LIBRARIES -->
+
+    <script
+        defer
+        src="https://unpkg.com/maplibre-gl@4.7.1/dist/maplibre-gl.js">
+    </script>
+
+    <script
+        defer
+        src="https://unpkg.com/lucide@0.468.0/dist/umd/lucide.min.js">
+    </script>
+
+    <!-- CORE MAP -->
+
+    <script defer src="map-data.js"></script>
+    <script defer src="map.js"></script>
+    <script defer src="map-popups.js"></script>
+
+    <!-- FRIENDS -->
+
+    <script defer src="map-friends-demo.js"></script>
+
+
+    <script defer src="map-friends.js?v=3"></script>
+
+    <!-- HEATMAP -->
+
+    <script defer src="map-heatmap-demo.js?v=1"></script>
+    <script defer src="map-heatmap.js?v=1"></script>
+
+    <!-- GHOST MODE -->
+
+    <script defer src="map-ghost.js?v=1"></script>
+
+    <!-- COMPACT UI -->
+
+    <script defer src="map-compact.js?v=1"></script>
+
+</head>
+
+<body data-protected-page hidden>
+
+    <!-- NAVIGATION -->
+
+    <header class="header">
+
+        <div class="container header-container">
+
+            <a href="../../index.html" class="brand">
+
+                <i data-lucide="audio-lines"></i>
+
+                REVOLUTION<span>.</span>
+
+            </a>
+
+            <nav class="rev-navigation" aria-label="Main navigation">
+
+                <a href="../../index.html" class="rev-nav-item">
+
+                    <i data-lucide="house"></i>
+                    <span>Home</span>
+
+                </a>
+
+                <a href="../lineup/lineup.html" class="rev-nav-item">
+
+                    <i data-lucide="headphones"></i>
+                    <span>Lineup</span>
+
+                </a>
+
+                <a href="map.html" class="rev-nav-item active" aria-current="page">
+
+                    <i data-lucide="map"></i>
+                    <span>Map</span>
+
+                </a>
+
+                <a href="../friends/friends.html" class="rev-nav-item">
+
+                    <i data-lucide="users"></i>
+                    <span>Friends</span>
+
+                </a>
+
+                <a href="../../index.html#arcade" class="rev-nav-item">
+
+                    <i data-lucide="gamepad-2"></i>
+                    <span>Games</span>
+
+                </a>
+
+                <a href="../../index.html#feed" class="rev-nav-item">
+
+                    <i data-lucide="images"></i>
+                    <span>Feed</span>
+
+                </a>
+
+                <a href="../profile/profile.html" class="rev-nav-item rev-nav-profile">
+
+                    <i data-lucide="user-round"></i>
+                    <span>Profile</span>
+
+                </a>
+
+            </nav>
+
+            <div class="header-actions">
+                <button type="button" class="icon-button" aria-label="Notifications" data-notifications><i data-lucide="bell"></i></button>
+                <button type="button" class="login-button" data-logout>Log out</button>
+            </div>
+
+        </div>
+
+    </header>
+
+    <!-- MAP PAGE -->
+
+    <main class="festival-map-page">
+
+        <div class="festival-map-container">
+
+            <!-- HERO -->
+
+            <section class="map-hero">
+
+                <div class="map-hero-content">
+
+                    <span class="map-kicker">
+
+                        REVOLUTION / EXPLORE
+
+                    </span>
+
+                    <h1>FIND YOUR <span>WORLD.</span></h1>
+
+                    <p>
+
+            Friend locations, crowd density and Ghost Mode are demos.
+
+                    </p>
+
+                </div>
+
+                <div class="map-hero-symbol">
+
+                    <i data-lucide="map-pinned"></i>
+
+                </div>
+
+            </section>
+
+            <!-- MAP FILTERS -->
+
+            <div class="map-toolbar">
+
+                <div class="map-filters" id="map-filters">
+
+                    <button class="map-filter active" data-category="all">
+
+                        <i data-lucide="layers"></i>
+                        All
+
+                    </button>
+
+                    <button class="map-filter" data-category="stage">
+
+                        <i data-lucide="mic-vocal"></i>
+                        Stages
+
+                    </button>
+
+                    <button class="map-filter" data-category="restaurant">
+
+                        <i data-lucide="utensils"></i>
+                        Food
+
+                    </button>
+
+                <button class="map-filter" data-category="info_point">Information</button>
+                <button class="map-filter" data-category="parking">Parking</button>
+
+                    <button class="map-filter" data-category="toilet">
+
+                        <i data-lucide="bath"></i>
+                        Restrooms
+
+                    </button>
+
+                    <button class="map-filter" data-category="entertainment">
+
+                        <i data-lucide="gamepad-2"></i>
+                        Fun
+
+                    </button>
+
+                    <button class="map-filter" data-category="medical">
+
+                        <i data-lucide="cross"></i>
+                        Medical
+
+                    </button>
+
+                    <button class="map-filter" data-category="entrance">
+
+                        <i data-lucide="door-open"></i>
+                        Entrances
+
+                    </button>
+
+                </div>
+
+            </div>
+
+            <!-- MAP WORKSPACE -->
+
+            <section class="map-workspace">
+
+                <div class="map-frame">
+
+                    <div id="festival-map"></div>
+
+                    <div class="map-loading" id="map-loading">
+
+                        <div class="map-spinner"></div>
+
+                        <span>Loading your festival...</span>
+
+                    </div>
+
+                    <div class="map-area-label">
+
+                        <span class="area-dot"></span>
+
+                        FESTIVAL AREA
+
+                    </div>
+
+                    <!-- MAP CONTROLS -->
+
+                    <div class="map-controls">
+
+                        <button id="zoom-in" aria-label="Zoom in" title="Zoom in">
+
+                            <i data-lucide="plus"></i>
+
+                        </button>
+
+                        <button id="zoom-out" aria-label="Zoom out" title="Zoom out">
+
+                            <i data-lucide="minus"></i>
+
+                        </button>
+
+                        <button id="locate-me" aria-label="My location" title="My location">
+
+                            <i data-lucide="locate-fixed"></i>
+
+                        </button>
+
+                        <button id="reset-map" aria-label="Reset map" title="Reset map">
+
+                            <i data-lucide="scan"></i>
+
+                        </button>
+
+                        <button id="toggle-3d" aria-label="Toggle perspective" aria-pressed="false"
+                            title="Toggle perspective">
+
+                            <span>3D</span>
+
+                        </button>
+
+                    </div>
+
+                    <div class="map-status" id="map-status" role="status">
+
+                        <i data-lucide="map-pin"></i>
+
+                        <span id="map-status-text">
+
+                            Initializing map...
+
+                        </span>
+
+                    </div>
+
+                </div>
+
+                <!-- LOCATION DETAILS -->
+
+                <aside class="map-information">
+
+                    <div class="map-information-header">
+
+                        <span class="map-kicker">
+
+                            DISCOVER
+
+                        </span>
+
+                        <h2>Festival locations.</h2>
+
+                        <p>
+
+                            Everything you need,
+                            right where you are.
+
+                        </p>
+
+                    </div>
+
+                    <div class="map-search">
+
+                        <i data-lucide="search"></i>
+
+                        <input type="search" id="location-search" aria-label="Search locations"
+                            placeholder="Find a location...">
+
+                    </div>
+
+                    <div class="location-list" id="location-list">
+
+                        <p>Loading locations...</p>
+
+                    </div>
+
+                    <div class="location-details" id="location-details" hidden>
+
+                        <button class="details-close" id="close-details" aria-label="Close location details">
+
+                            <i data-lucide="x"></i>
+
+                        </button>
+
+                        <div id="location-details-content"></div>
+
+                    </div>
+
+                </aside>
+
+            </section>
+
+            <!-- MAP LEGEND -->
+
+            <section class="map-bottom">
+
+                <div class="map-legend">
+
+                    <span>
+
+                        <i class="legend-dot" style="background:#a78bfa"></i>
+
+                        Stages
+
+                    </span>
+
+                    <span>
+
+                        <i class="legend-dot" style="background:#fb923c"></i>
+
+                        Food
+
+                    </span>
+
+
+                    <span>
+
+                        <i class="legend-dot" style="background:#60a5fa"></i>
+
+                        Restrooms
+
+                    </span>
+
+                    <span>
+
+                        <i class="legend-dot" style="background:#f87171"></i>
+
+                        Medical
+
+                    </span>
+
+                    <span>
+
+                        <i class="legend-dot" style="background:#38bdf8"></i>
+
+                        You
+
+                    </span>
+
+                </div>
+
+                <div class="map-location-count">
+
+                    <i data-lucide="map-pinned"></i>
+
+                    <span id="location-count">0 locations</span>
+
+                </div>
+
+            </section>
+
+        </div>
+
+    </main>
+
+</body>
+
+</html>

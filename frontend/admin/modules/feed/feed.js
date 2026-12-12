@@ -102,7 +102,7 @@ const Feed = (() => {
             userId: String(row.author_id),
             username: row.author?.username || row.author?.full_name || "participant",
             caption: row.content || "",
-            image: row.image_url || row.image || "",
+            image: HackstageAPI.asset(row.image_url || row.image),
             likes: normalizeCount(row.likes_count),
             status,
             createdAt: Date.parse(row.created_at) || Date.now(),
@@ -1101,8 +1101,7 @@ const Feed = (() => {
 
         const confirmed = window.confirm(
 
-            `Permanently delete this post by @${post.username}? ` +
-            "This action cannot be undone."
+            `Remove this post by @${post.username} from the feed?`
 
         );
 
@@ -1116,9 +1115,9 @@ const Feed = (() => {
 
         renderAll();
 
-        activity(`Deleted post by @${post.username}`);
+        activity(`Removed post by @${post.username}`);
 
-        notify("Post deleted.");
+        notify("Post removed.");
 
     }
 
@@ -1685,15 +1684,7 @@ const Feed = (() => {
         }
     }
 
-    window.addEventListener(
-        "festival:feed-changed",
-        syncFeed
-    );
 
-    window.addEventListener(
-        "festival:wall-changed",
-        syncFeed
-    );
 
     // =====================================
     // INITIALIZATION
@@ -1781,101 +1772,5 @@ const Feed = (() => {
         ).href;
 
         document.head.appendChild(stylesheet);
-
     }
-
-    function connectFeedModule() {
-
-        if (typeof navigateTo !== "function") {
-
-            console.error(
-                "Feed: dashboard navigation unavailable."
-            );
-
-            return;
-
-        }
-
-        const originalNavigateTo = navigateTo;
-
-        navigateTo = function(pageName) {
-
-            Feed.deactivate();
-
-            originalNavigateTo(pageName);
-
-            if (pageName === "feed") {
-
-                const placeholder =
-                    document.getElementById(
-                        "module-content"
-                    );
-
-                try {
-
-                    Feed.init();
-
-                    if (placeholder) {
-
-                        placeholder.hidden = true;
-
-                    }
-
-                } catch (error) {
-
-                    Feed.deactivate();
-
-                    console.error(
-                        "Feed initialization failed.",
-                        error
-                    );
-
-                    if (
-                        typeof showModuleError === "function"
-                    ) {
-
-                        showModuleError(
-
-                            "Feed & Wall",
-
-                            "modules/feed/feed.js",
-
-                            error
-
-                        );
-
-                    }
-
-                }
-
-            }
-
-        };
-
-        if (window.location.hash === "#feed") {
-
-            navigateTo("feed");
-
-        }
-
-    }
-
-    if (document.readyState === "loading") {
-
-        document.addEventListener(
-
-            "DOMContentLoaded",
-
-            connectFeedModule,
-
-            { once: true }
-
-        );
-
-    } else {
-
-        connectFeedModule();
-
-    }
-
 })();

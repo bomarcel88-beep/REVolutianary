@@ -32,7 +32,7 @@ const pages = {
     },
 
     restaurants: {
-        title: "Restaurants & Bars",
+        title: "Restaurants",
         description: "Manage restaurants, menus, products and prices.",
         icon: "utensils"
     },
@@ -257,7 +257,7 @@ function showModuleError(name, path, error = null) {
     if (description) {
 
         description.textContent =
-            `Could not initialize ${name}. Check ${path}.`;
+            error?.message || `Could not initialize ${name}. Check ${path}.`;
 
     }
 
@@ -274,7 +274,39 @@ function showModuleError(name, path, error = null) {
 // PAGE NAVIGATION
 // =====================================
 
-function navigateTo(pageName) {
+async function submitOnce(form, action) {
+    if (form.ariaBusy === "true") return;
+    const button = form.querySelector('[type="submit"]');
+    form.ariaBusy = "true";
+    if (button) button.disabled = true;
+    try { await action(); }
+    catch (error) { showToast(error.message); }
+    finally {
+        if (button) button.disabled = false;
+        form.ariaBusy = "false";
+    }
+}
+
+const modules = {map:FestivalMap, restaurants:Restaurants, artists:Artists, schedule:Schedule,
+    participants:Participants, announcements:Announcements, badges:Badges, feed:Feed, settings:Settings};
+let authenticated = false, navigating = false, destination = null;
+async function navigateTo(pageName) {
+    if (!authenticated) return;
+    destination = pageName;
+    if (navigating) return;
+    navigating = true;
+    try {
+        while (destination !== null) {
+            const target = destination;
+            destination = null;
+            pageTitle.setAttribute("aria-busy","true");
+            try { await openPage(target); }
+            catch (error) { showModuleError(target, "festival API", error); }
+        }
+    } finally { navigating = false; pageTitle.removeAttribute("aria-busy"); }
+}
+
+async function openPage(pageName) {
 
     if (!Object.hasOwn(pages, pageName)) {
         pageName = "overview";
@@ -332,187 +364,22 @@ function navigateTo(pageName) {
             "This module is currently under development.";
 
     }
-
-    // DEACTIVATE FESTIVAL MAP
-
-    if (
-        pageName !== "map" &&
-        typeof FestivalMap !== "undefined"
-    ) {
-
-        FestivalMap.deactivate();
-
+    for (const [name, module] of Object.entries(modules)) {
+        if (name !== pageName) module.deactivate();
     }
-
-    // DEACTIVATE RESTAURANTS
-
-    if (
-        pageName !== "restaurants" &&
-        typeof Restaurants !== "undefined"
-    ) {
-
-        Restaurants.deactivate();
-
-    }
-
-    // DEACTIVATE ANNOUNCEMENTS
-
-    if (
-        pageName !== "announcements" &&
-        typeof Announcements !== "undefined"
-    ) {
-
-        Announcements.deactivate();
-
-    }
-
-    // =====================================
-    // OVERVIEW
-    // =====================================
-
+    closeSidebar();
     if (pageName === "overview") {
-
         overviewContent.hidden = false;
-
         headingAction.hidden = false;
-
-        if (typeof FestivalMap !== "undefined") {
-
-            FestivalMap.updateStats();
-
-        }
-
-        renderActivity();
-
-    }
-
-    // =====================================
-    // FESTIVAL MAP
-    // =====================================
-
-    else if (pageName === "map") {
-
-        if (typeof FestivalMap !== "undefined") {
-
-            festivalMapContent.hidden = false;
-
-            FestivalMap.init();
-
-        } else {
-
-            showModuleError(
-                "Festival Map",
-                "modules/festival-map/map.js"
-            );
-
-        }
-
-    }
-
-    // =====================================
-    // RESTAURANTS & BARS
-    // =====================================
-
-    else if (pageName === "restaurants") {
-
-        if (typeof Restaurants !== "undefined") {
-
-            Restaurants.init();
-
-        } else {
-
-            showModuleError(
-                "Restaurants",
-                "modules/restaurants/restaurants.js"
-            );
-
-        }
-
-    }
-
-    // =====================================
-    // ANNOUNCEMENTS
-    // =====================================
-
-    else if (pageName === "announcements") {
-
-        if (typeof Announcements !== "undefined") {
-
-            try {
-
-                moduleContent.hidden = true;
-
-                Announcements.init();
-
-                const announcementsContent =
-                    document.getElementById(
-                        "announcements-content"
-                    );
-
-                if (announcementsContent) {
-
-                    announcementsContent.hidden = false;
-
-                } else {
-
-                    throw new Error(
-                        "Announcements section was not created."
-                    );
-
-                }
-
-            } catch (error) {
-
-                const announcementsContent =
-                    document.getElementById(
-                        "announcements-content"
-                    );
-
-                if (announcementsContent) {
-
-                    announcementsContent.hidden = true;
-
-                }
-
-                showModuleError(
-                    "Announcements",
-                    "modules/announcements/announcements.js",
-                    error
-                );
-
-            }
-
-        } else {
-
-            showModuleError(
-                "Announcements",
-                "modules/announcements/announcements.js"
-            );
-
-        }
-
-    }
-
-    // =====================================
-    // OTHER MODULES
-    // =====================================
-
-    else {
-
+        await loadOverview();
+    } else if (modules[pageName]) {
+        pageDescription.textContent = "Loading…";
+        festivalMapContent.hidden = pageName !== "map";
+        try { await modules[pageName].init(); }
+        finally { pageDescription.textContent = page.description; }
+    } else {
         moduleContent.hidden = false;
-
         moduleTitle.textContent = page.title;
-
-        const oldIcon = document.getElementById("module-icon");
-
-        const newIcon = document.createElement("i");
-
-        newIcon.id = "module-icon";
-
-        newIcon.setAttribute("data-lucide", page.icon);
-
-        oldIcon.replaceWith(newIcon);
-
     }
 
     // FINALIZE NAVIGATION
@@ -680,7 +547,8 @@ document.getElementById("logout-button")
     .addEventListener("click", async () => {
         try {
             await window.AuthManager.logout();
-        } finally {
+        } catch { alert("Signed out locally. The server could not confirm logout."); }
+        finally {
             window.location.assign("../auth/login.html");
         }
     });
@@ -689,13 +557,8 @@ document.getElementById("logout-button")
 // INITIALIZE DASHBOARD
 // =====================================
 
-async function initializeDashboard() {
+async function loadOverview() {
     try {
-        await window.AuthManager.ensureSession("ADMIN");
-        document.body.hidden = false;
-        refreshIcons();
-        navigateTo(window.location.hash.slice(1) || "overview");
-        try {
             const stats = await window.HackstageAPI.get("/api/v1/admin/dashboard");
             const values = {
                 "participants-count": stats.total_participants,
@@ -710,27 +573,34 @@ async function initializeDashboard() {
                 const element = document.getElementById(id);
                 if (element && Number.isFinite(Number(value))) element.textContent = String(value);
             }
-            recentActivity = await window.HackstageAPI.getAll("/api/v1/admin/activity", {}, 20);
-            renderActivity();
-        } catch (error) {
-            showToast(`Could not load dashboard statistics: ${error.message}`);
+            recentActivity = (await HackstageAPI.get("/api/v1/admin/activity", {limit:20})).items;
+        renderActivity();
+        const upcoming = await HackstageAPI.get("/api/v1/performances/upcoming", {limit:5});
+        const table = document.getElementById("performances-table");
+        table.replaceChildren();
+        if (!upcoming.items.length) {
+            const cell = table.insertRow().insertCell();
+            cell.colSpan = 4;
+            cell.textContent = "No upcoming performances.";
         }
+        for (const item of upcoming.items) {
+            const row = table.insertRow();
+            const time = new Date(item.start_time).toLocaleString(undefined,{timeZone:item.festival_timezone});
+            for (const value of [item.artist_name, item.stage_name, time, item.status]) row.insertCell().textContent = value;
+        }
+    } catch (error) { showToast(error.message); }
+}
+
+async function initializeDashboard() {
+    try {
+        await AuthManager.ensureSession("ADMIN");
+        authenticated = true;
+        document.body.hidden = false;
+        refreshIcons();
+        navigateTo(location.hash.slice(1) || "overview");
     } catch (error) {
-        if (error.user) window.AuthManager.redirectForRole(error.user.role);
-        else window.location.replace("../auth/login.html");
+        if (error.user) AuthManager.redirectForRole(error.user.role);
+        else if (error.status !== 401) location.replace("../auth/login.html");
     }
 }
-
-if (document.readyState === "complete") {
-
-    initializeDashboard();
-
-} else {
-
-    window.addEventListener(
-        "load",
-        initializeDashboard,
-        { once: true }
-    );
-
-}
+initializeDashboard();

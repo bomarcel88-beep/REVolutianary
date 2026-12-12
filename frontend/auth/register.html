@@ -1,8 +1,6 @@
-
 <!DOCTYPE html>
 <html lang="en">
 <head>
-
     <meta charset="UTF-8">
 
     <meta name="viewport"
@@ -26,18 +24,16 @@
     <script src="https://unpkg.com/lucide@0.468.0/dist/umd/lucide.min.js"
             defer></script>
 
+    <script src="../api.js" defer></script>
     <script src="auth.js" defer></script>
-
 </head>
 
 <body class="register-page">
 
     <div class="background" aria-hidden="true">
-
         <div class="glow glow-top"></div>
         <div class="glow glow-bottom"></div>
         <div class="background-grid"></div>
-
     </div>
 
     <div class="auth-page">
@@ -54,9 +50,6 @@
 
             <span class="navbar-label">ACCOUNT</span>
 
-            <a href="login.html" class="nav-link">
-                Log in
-            </a>
 
         </header>
 
@@ -65,9 +58,7 @@
             <div class="brand-section">
 
                 <div class="brand-symbol">
-
                     <i data-lucide="audio-lines"></i>
-
                 </div>
 
                 <div class="brand-name">
@@ -84,76 +75,23 @@
 
                 <div class="auth-heading">
 
-                    <h1>Join the crowd<span>.</span></h1>
+                    <h1>Join the festival<span>.</span></h1>
 
                     <p>
-                        Make the festival yours.
+                        Create your participant account.
                     </p>
 
                 </div>
 
-                <form id="register-form"
-                      class="auth-form"
-                      action="#"
-                      method="POST">
-
+                <form id="register-form" class="auth-form" method="POST">
                     <div class="form-group">
-
-                        <label for="full-name">
-                            Full name
-                        </label>
-
+                        <label for="username">Username</label>
                         <div class="input-wrapper">
-
-                            <i data-lucide="user-round"
-                               class="input-icon"></i>
-
-                            <input
-                                type="text"
-                                id="full-name"
-                                name="fullName"
-                                placeholder="Your full name"
-                                autocomplete="name"
-                                minlength="2"
-                                maxlength="80"
-                                required
-                            >
-
+                            <i data-lucide="user" class="input-icon"></i>
+                            <input type="text" name="username" id="username" autocomplete="username"
+                                   pattern="[a-zA-Z0-9_]{3,32}" minlength="3" maxlength="32"
+                                   title="3–32 letters, digits or underscores" placeholder="Choose a username" required>
                         </div>
-
-                    </div>
-
-                    <div class="form-group">
-
-                        <label for="username">
-                            Username
-                        </label>
-
-                        <div class="input-wrapper">
-
-                            <i data-lucide="at-sign"
-                               class="input-icon"></i>
-
-                            <input
-                                type="text"
-                                id="username"
-                                name="username"
-                                placeholder="Choose a username"
-                                autocomplete="username"
-                                autocapitalize="none"
-                                spellcheck="false"
-                                minlength="3"
-                                maxlength="24"
-                                pattern="[a-zA-Z0-9_]{3,24}"
-                                required
-                            >
-
-                        </div>
-
-                        <p class="field-hint">
-                            Letters, numbers and underscores.
-                        </p>
-
                     </div>
 
                     <div class="form-group">
@@ -199,9 +137,8 @@
                                 type="password"
                                 id="password"
                                 name="password"
-                                placeholder="Create a password"
-                                autocomplete="new-password"
-                                minlength="8"
+                                placeholder="At least 12 characters"
+                                autocomplete="new-password" minlength="12" maxlength="128"
                                 required
                             >
 
@@ -218,46 +155,17 @@
 
                         </div>
 
-                        <p class="field-hint">
-                            Use at least 8 characters.
-                        </p>
-
                     </div>
 
                     <div class="form-group">
-
-                        <label for="confirm-password">
-                            Confirm password
-                        </label>
-
+                        <label for="confirm-password">Confirm password</label>
                         <div class="input-wrapper">
-
-                            <i data-lucide="shield-check"
-                               class="input-icon"></i>
-
-                            <input
-                                type="password"
-                                id="confirm-password"
-                                name="confirmPassword"
-                                placeholder="Repeat your password"
-                                autocomplete="new-password"
-                                minlength="8"
-                                required
-                            >
-
-                            <button
-                                type="button"
-                                class="password-toggle"
-                                data-password-target="confirm-password"
-                                aria-label="Show password"
-                                aria-pressed="false">
-
-                                <i data-lucide="eye"></i>
-
-                            </button>
-
+                            <i data-lucide="lock-keyhole" class="input-icon"></i>
+                            <input type="password" id="confirm-password" name="confirmation" required
+                                   maxlength="128" autocomplete="new-password" placeholder="Repeat your password">
+                            <button type="button" class="password-toggle" data-password-target="confirm-password"
+                                    aria-label="Show password" aria-pressed="false"><i data-lucide="eye"></i></button>
                         </div>
-
                     </div>
 
                     <div id="form-message"
@@ -280,22 +188,7 @@
 
                 </form>
 
-                <div class="divider">
-
-                    <span></span>
-                    <p>ALREADY A MEMBER?</p>
-                    <span></span>
-
-                </div>
-
-                <a href="login.html"
-                   class="secondary-button">
-
-                    Log in
-
-                    <i data-lucide="arrow-right"></i>
-
-                </a>
+                <a class="secondary-button" href="login.html">Already registered? Log in</a>
 
             </section>
 

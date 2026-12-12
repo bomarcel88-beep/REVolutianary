@@ -38,7 +38,7 @@ class LoginRateLimiter:
                 retry_after = max(1, int(self._window_seconds - (now - attempts[0])))
                 raise HTTPException(
                     status_code=status.HTTP_429_TOO_MANY_REQUESTS,
-                    detail="Too many login attempts. Try again later.",
+                    detail="Too many attempts. Try again later.",
                     headers={"Retry-After": str(retry_after)},
                 )
             attempts.append(now)
@@ -50,3 +50,8 @@ login_rate_limiter = LoginRateLimiter()
 def enforce_login_rate_limit(request: Request) -> None:
     client_host = request.client.host if request.client is not None else "unknown"
     login_rate_limiter.check(client_host)
+
+
+def enforce_registration_rate_limit(request: Request) -> None:
+    client_host = request.client.host if request.client is not None else "unknown"
+    login_rate_limiter.check(f"register:{client_host}")

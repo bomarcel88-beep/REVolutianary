@@ -19,7 +19,7 @@ from app.models import (
 )
 from app.models.user import utc_now_naive
 from app.schemas.features import (
-    AdminActivityCreate, AnnouncementCreate, AnnouncementPatch, ArtistCreate, ArtistOut, ArtistPatch,
+    AdminActivityCreate, ArtistCreate, ArtistOut, ArtistPatch,
     AwardBadgeRequest, BadgeCreate, BadgeOut, BadgePatch, ParticipantOut,
     ParticipantAdminPatch, ParticipantPatch, ParticipantPreferencesPatch, ParticipantStatusRequest,
     PerformanceCreate, PerformanceOut, PerformancePatch, SettingValue, StageCreate,
@@ -110,23 +110,6 @@ def _performance(db: Session, row: Performance):
         updated_at=row.updated_at,
     ).model_dump(mode="json")
     return {**(row.extra_data or {}), **value}
-
-
-def _announcement(row: Announcement):
-    return {
-        **(row.extra_data or {}),
-        "id": str(row.id),
-        "title": row.title,
-        "message": row.message,
-        "type": row.announcement_type,
-        "priority": row.priority,
-        "status": row.status,
-        "publish_at": row.publish_at.replace(tzinfo=timezone.utc).isoformat() if row.publish_at and row.publish_at.tzinfo is None else row.publish_at.isoformat() if row.publish_at else None,
-        "expires_at": row.expires_at.replace(tzinfo=timezone.utc).isoformat() if row.expires_at and row.expires_at.tzinfo is None else row.expires_at.isoformat() if row.expires_at else None,
-        "created_by": str(row.created_by) if row.created_by else None,
-        "created_at": row.created_at.replace(tzinfo=timezone.utc).isoformat() if row.created_at.tzinfo is None else row.created_at.isoformat(),
-        "updated_at": row.updated_at.replace(tzinfo=timezone.utc).isoformat() if row.updated_at.tzinfo is None else row.updated_at.isoformat(),
-    }
 
 
 def _badge(row: Badge):
@@ -558,128 +541,6 @@ def remove_from_my_schedule(event_id: UUID, user: User = Depends(require_user), 
     if row:
         db.delete(row)
         db.commit()
-    return Response(status_code=204)
-
-
-# ANNOUNCEMENTS / NOTIFICATIONS
-
-def _visible_announcement_filter():
-    now = utc_now_naive()
-    return (
-        Announcement.status.in_(("PUBLISHED", "SCHEDULED")),
-        or_(Announcement.publish_at.is_(None), Announcement.publish_at <= now),
-        or_(Announcement.expires_at.is_(None), Announcement.expires_at > now),
-    )
-
-
-@router.get("/notifications")
-def public_notifications(page: int = Query(1, ge=1), limit: int = Query(20, ge=1, le=100), db: Session = Depends(get_db)):
-    query = select(Announcement).where(*_visible_announcement_filter())
-    return _page(db, query.order_by(Announcement.priority.desc(), Announcement.publish_at.desc(), Announcement.created_at.desc()), page, limit, _announcement)
-
-
-@router.get("/notifications/me")
-def my_notifications(page: int = Query(1, ge=1), limit: int = Query(20, ge=1, le=100),
-                     user: User = Depends(require_user), db: Session = Depends(get_db)):
-    query = select(Announcement, AnnouncementRead.id.label("read_id")).outerjoin(
-        AnnouncementRead,
-        (AnnouncementRead.announcement_id == Announcement.id) & (AnnouncementRead.user_id == user.id),
-    ).where(*_visible_announcement_filter())
-    total = db.scalar(select(func.count()).select_from(query.order_by(None).subquery())) or 0
-    rows = db.execute(query.order_by(Announcement.priority.desc(), Announcement.publish_at.desc()).offset((page - 1) * limit).limit(limit)).all()
-    items = [{**_announcement(row[0]), "is_read": row.read_id is not None} for row in rows]
-    return _envelope({"items": items, "total": total, "page": page, "limit": limit, "total_pages": (total + limit - 1) // limit})
-
-
-@router.get("/notifications/{notification_id}")
-def get_notification(notification_id: UUID, db: Session = Depends(get_db)):
-    row = db.scalar(select(Announcement).where(Announcement.id == notification_id, *_visible_announcement_filter()))
-    if row is None:
-        raise HTTPException(404, "Notification not found")
-    return _envelope(_announcement(row))
-
-
-@router.patch("/notifications/{notification_id}/read", status_code=status.HTTP_204_NO_CONTENT)
-def mark_notification_read(notification_id: UUID, user: User = Depends(require_user), db: Session = Depends(get_db)):
-    row = _get_or_404(db, Announcement, notification_id, "Notification")
-    if row.status not in {"PUBLISHED", "SCHEDULED"} or (row.publish_at is not None and row.publish_at > utc_now_naive()) or (row.expires_at is not None and row.expires_at <= utc_now_naive()):
-        raise HTTPException(404, "Notification not found")
-    existing = db.scalar(select(AnnouncementRead).where(AnnouncementRead.announcement_id == notification_id, AnnouncementRead.user_id == user.id))
-    if existing is None:
-        db.add(AnnouncementRead(announcement_id=notification_id, user_id=user.id))
-        db.commit()
-    return Response(status_code=204)
-
-
-@router.get("/admin/notifications")
-def admin_notifications(page: int = Query(1, ge=1), limit: int = Query(100, ge=1, le=100),
-                       _admin: User = Depends(require_admin), db: Session = Depends(get_db)):
-    return _page(db, select(Announcement).order_by(Announcement.created_at.desc()), page, limit, _announcement)
-
-
-@router.post("/admin/notifications", status_code=status.HTTP_201_CREATED)
-def create_notification(payload: AnnouncementCreate, admin: User = Depends(require_admin), db: Session = Depends(get_db)):
-    row = Announcement(
-        title=payload.title, message=payload.message, announcement_type=payload.type,
-        priority=payload.priority, status=payload.status,
-        publish_at=_as_utc_naive(payload.publish_at) if payload.publish_at else None,
-        expires_at=_as_utc_naive(payload.expires_at) if payload.expires_at else None,
-        created_by=admin.id, extra_data=_extra(payload) or None,
-    )
-    if row.status == "PUBLISHED" and row.publish_at is None:
-        row.publish_at = utc_now_naive()
-    db.add(row)
-    db.commit()
-    db.refresh(row)
-    return _envelope(_announcement(row))
-
-
-@router.patch("/admin/notifications/{notification_id}")
-def update_notification(notification_id: UUID, payload: AnnouncementPatch, _admin: User = Depends(require_admin), db: Session = Depends(get_db)):
-    row = _get_or_404(db, Announcement, notification_id, "Notification")
-    values = payload.model_dump(exclude_unset=True)
-    for key in ("publish_at", "expires_at"):
-        if key in values and values[key] is not None:
-            values[key] = _as_utc_naive(values[key])
-    if "type" in values:
-        values["announcement_type"] = values.pop("type")
-    for key, value in values.items():
-        setattr(row, key, value)
-    extras = _extra(payload)
-    if extras:
-        row.extra_data = {**(row.extra_data or {}), **extras}
-    if row.status == "PUBLISHED" and row.publish_at is None:
-        row.publish_at = utc_now_naive()
-    db.commit()
-    db.refresh(row)
-    return _envelope(_announcement(row))
-
-
-@router.post("/admin/notifications/{notification_id}/publish")
-def publish_notification(notification_id: UUID, _admin: User = Depends(require_admin), db: Session = Depends(get_db)):
-    row = _get_or_404(db, Announcement, notification_id, "Notification")
-    row.status = "PUBLISHED"
-    row.publish_at = row.publish_at or utc_now_naive()
-    db.commit()
-    return _envelope(_announcement(row))
-
-
-@router.post("/admin/notifications/{notification_id}/schedule")
-def schedule_notification(notification_id: UUID, payload: AnnouncementPatch, _admin: User = Depends(require_admin), db: Session = Depends(get_db)):
-    if payload.publish_at is None:
-        raise HTTPException(422, "publish_at is required to schedule a notification")
-    row = _get_or_404(db, Announcement, notification_id, "Notification")
-    row.publish_at = _as_utc_naive(payload.publish_at)
-    row.status = "SCHEDULED"
-    db.commit()
-    return _envelope(_announcement(row))
-
-
-@router.delete("/admin/notifications/{notification_id}", status_code=status.HTTP_204_NO_CONTENT)
-def archive_notification(notification_id: UUID, _admin: User = Depends(require_admin), db: Session = Depends(get_db)):
-    row = _get_or_404(db, Announcement, notification_id, "Notification")
-    row.status = "ARCHIVED"
-    db.commit()
     return Response(status_code=204)
 
 

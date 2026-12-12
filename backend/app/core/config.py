@@ -37,6 +37,8 @@ class Settings(BaseSettings):
     refresh_token_expire_days: int = 7
     login_rate_limit_per_minute: int = 5
     upload_dir: Path = BACKEND_DIR / "uploads"
+    notification_scheduler_enabled: bool = True
+    notification_scheduler_interval_seconds: int = 10
 
     @model_validator(mode="after")
     def require_production_jwt_secret(self) -> "Settings":
@@ -75,7 +77,10 @@ class Settings(BaseSettings):
             raise ValueError("JWT_SECRET_KEY must contain at least 32 characters")
         return value
 
-    @field_validator("access_token_expire_minutes", "refresh_token_expire_days", "login_rate_limit_per_minute")
+    @field_validator(
+        "access_token_expire_minutes", "refresh_token_expire_days", "login_rate_limit_per_minute",
+        "notification_scheduler_interval_seconds",
+    )
     @classmethod
     def validate_positive_security_settings(cls, value: int) -> int:
         if value <= 0:

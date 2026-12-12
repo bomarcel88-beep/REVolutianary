@@ -3,10 +3,7 @@
 
 const Badges = (() => {
 
-    const STORAGE_KEY = "revolution_badges_v1";
 
-    const PARTICIPANTS_KEY =
-        "revolution_participants_v1";
 
     const RARITIES = {
 
@@ -329,12 +326,13 @@ const Badges = (() => {
 
                     user &&
                     typeof user.id === "string" &&
-                    typeof user.username === "string" &&
+
                     user.role !== "admin"
 
                 ).map(user => ({
                     ...user,
-                    fullName: user.full_name || user.fullName || user.username,
+                    username: user.username || "—",
+                    fullName: user.display_name || user.full_name || user.username || "Participant",
                     ticket: user.ticket || "standard",
                     status: user.status || "active",
                     badges: Array.isArray(user.badges) ? user.badges : []
@@ -1322,8 +1320,8 @@ const Badges = (() => {
                             class="badge-action danger"
                             data-badge-action="delete"
                             data-badge-id="${id}"
-                            title="Delete badge"
-                            aria-label="Delete badge"
+                            title="Archive badge"
+                            aria-label="Archive badge"
                         >
 
                             <i data-lucide="trash-2"></i>
@@ -1618,9 +1616,12 @@ const Badges = (() => {
     // SAVE BADGE
     // =====================================
 
-    async function saveBadge(event) {
-
+    function saveBadge(event) {
         event.preventDefault();
+        return submitOnce(event.currentTarget, saveBadgeOnce);
+    }
+
+    async function saveBadgeOnce() {
 
         clearFormError();
 
@@ -1794,7 +1795,7 @@ const Badges = (() => {
         if (!await commitBadges(nextBadges)) {
 
             showFormError(
-                "Could not save badge. Check browser storage."
+                "Could not save badge. Check the form and try again."
             );
 
             return;
@@ -1922,7 +1923,7 @@ const Badges = (() => {
 
         const confirmed = window.confirm(
 
-            `Permanently delete "${badge.name}"?`
+            `Archive "${badge.name}"?`
 
         );
 
@@ -1934,11 +1935,12 @@ const Badges = (() => {
 
         if (!await commitBadges(nextBadges)) return;
 
+        badges.push({...badge, is_active:false, active:false});
         renderAll();
 
-        activity(`Deleted badge: ${badge.name}`);
+        activity(`Archived badge: ${badge.name}`);
 
-        notify("Badge deleted.");
+        notify("Badge archived.");
 
     }
 
@@ -2037,9 +2039,12 @@ const Badges = (() => {
 
     }
 
-    async function awardBadge(event) {
-
+    function awardBadge(event) {
         event.preventDefault();
+        return submitOnce(event.currentTarget, awardBadgeOnce);
+    }
+
+    async function awardBadgeOnce() {
 
         badges = loadBadges();
 
@@ -2388,23 +2393,7 @@ const Badges = (() => {
 
     }
 
-    window.addEventListener("storage", event => {
 
-        if (
-
-            event.key === STORAGE_KEY ||
-
-            event.key === PARTICIPANTS_KEY ||
-
-            event.key === null
-
-        ) {
-
-            syncBadges();
-
-        }
-
-    });
 
     window.addEventListener(
 
@@ -2512,101 +2501,5 @@ const Badges = (() => {
         ).href;
 
         document.head.appendChild(stylesheet);
-
     }
-
-    function connectBadgesModule() {
-
-        if (typeof navigateTo !== "function") {
-
-            console.error(
-                "Badges: dashboard navigation unavailable."
-            );
-
-            return;
-
-        }
-
-        const originalNavigateTo = navigateTo;
-
-        navigateTo = function(pageName) {
-
-            Badges.deactivate();
-
-            originalNavigateTo(pageName);
-
-            if (pageName === "badges") {
-
-                const placeholder =
-                    document.getElementById(
-                        "module-content"
-                    );
-
-                try {
-
-                    Badges.init();
-
-                    if (placeholder) {
-
-                        placeholder.hidden = true;
-
-                    }
-
-                } catch (error) {
-
-                    Badges.deactivate();
-
-                    console.error(
-                        "Badges initialization failed.",
-                        error
-                    );
-
-                    if (
-                        typeof showModuleError === "function"
-                    ) {
-
-                        showModuleError(
-
-                            "Badges",
-
-                            "modules/badges/badges.js",
-
-                            error
-
-                        );
-
-                    }
-
-                }
-
-            }
-
-        };
-
-        if (window.location.hash === "#badges") {
-
-            navigateTo("badges");
-
-        }
-
-    }
-
-    if (document.readyState === "loading") {
-
-        document.addEventListener(
-
-            "DOMContentLoaded",
-
-            connectBadgesModule,
-
-            { once: true }
-
-        );
-
-    } else {
-
-        connectBadgesModule();
-
-    }
-
 })();

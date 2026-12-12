@@ -1,0 +1,231 @@
+
+/* ==========================================
+   REVOLUTION — ELECTRIC NEON BILLBOARD
+   ========================================== */
+
+.festival-billboard {
+    position: relative;
+    z-index: 2;
+
+    width: 100%;
+    overflow: hidden;
+
+    padding: 21px 0;
+
+    /* Full neon purple background */
+
+    background: linear-gradient(
+        110deg,
+        #7900ff,
+        #a000ff,
+        #8c00ff,
+        #7900ff
+    );
+
+    background-size: 300% 100%;
+
+    color: #ffffff;
+
+    border: none;
+
+    box-shadow:
+        0 0 20px rgba(144, 0, 255, .35),
+        0 0 45px rgba(144, 0, 255, .15);
+
+    animation: billboardEnergy
+        7s ease-in-out infinite;
+
+    user-select: none;
+}
+
+
+/* ==========================================
+   MOVING TEXT
+   ========================================== */
+
+.billboard-track {
+    display: flex;
+    width: max-content;
+
+    animation: billboardScroll
+        32s linear infinite;
+
+    animation-play-state: running;
+
+    will-change: transform;
+}
+
+.billboard-group {
+    display: flex;
+    flex-shrink: 0;
+    align-items: center;
+    justify-content: space-around;
+
+    min-width: 100vw;
+
+    gap: 38px;
+    padding-right: 38px;
+
+    white-space: nowrap;
+
+    font-family: "Space Grotesk", sans-serif;
+    font-size: 30px;
+    font-weight: 700;
+
+    line-height: 1;
+    letter-spacing: -1px;
+}
+
+
+/* ==========================================
+   ROTATING STARS
+   ========================================== */
+
+.billboard-star {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+
+    color: #ffffff;
+    font-size: 28px;
+
+    animation: billboardStar
+        8s linear infinite;
+}
+
+
+/* ==========================================
+   CONTINUOUS TEXT MOVEMENT
+   ========================================== */
+
+@keyframes billboardScroll {
+
+    from {
+        transform: translateX(0);
+    }
+
+    to {
+        transform: translateX(-50%);
+    }
+
+}
+
+
+/* ==========================================
+   STAR ROTATION
+   ========================================== */
+
+@keyframes billboardStar {
+
+    from {
+        transform: rotate(0deg);
+    }
+
+    to {
+        transform: rotate(360deg);
+    }
+
+}
+
+
+/* ==========================================
+   ANIMATED NEON BACKGROUND
+   ========================================== */
+
+@keyframes billboardEnergy {
+
+    0%, 100% {
+        background-position: 0% 50%;
+    }
+
+    50% {
+        background-position: 100% 50%;
+    }
+
+}
+
+
+/* ==========================================
+   NEVER PAUSE ON HOVER
+   ========================================== */
+
+.festival-billboard:hover,
+.festival-billboard:hover .billboard-track,
+.festival-billboard:hover .billboard-star {
+
+    animation-play-state: running;
+
+}
+
+
+/* ==========================================
+   TABLET
+   ========================================== */
+
+@media (max-width: 900px) {
+
+    .festival-billboard {
+        padding: 18px 0;
+    }
+
+    .billboard-group {
+        font-size: 25px;
+        gap: 28px;
+        padding-right: 28px;
+    }
+
+    .billboard-star {
+        font-size: 23px;
+    }
+
+}
+
+
+/* ==========================================
+   MOBILE
+   ========================================== */
+
+@media (max-width: 600px) {
+
+    .festival-billboard {
+        padding: 16px 0;
+    }
+
+    .billboard-group {
+        font-size: 22px;
+        gap: 24px;
+        padding-right: 24px;
+    }
+
+    .billboard-star {
+        font-size: 20px;
+    }
+
+    .billboard-track {
+        animation-duration: 25s;
+    }
+
+}
+
+
+/* ==========================================
+   ACCESSIBILITY
+   ========================================== */
+
+@media (prefers-reduced-motion: reduce) {
+
+    .festival-billboard,
+    .billboard-track,
+    .billboard-star {
+        animation: none;
+    }
+
+    .festival-billboard {
+        overflow-x: auto;
+    }
+
+    .billboard-group[aria-hidden="true"] {
+        display: none;
+    }
+
+}

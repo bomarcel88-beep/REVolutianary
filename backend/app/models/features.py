@@ -68,7 +68,9 @@ class Announcement(Base):
     announcement_type: Mapped[str] = mapped_column(String(24), nullable=False, default="GENERAL")
     priority: Mapped[str] = mapped_column(String(16), nullable=False, default="NORMAL")
     status: Mapped[str] = mapped_column(String(16), nullable=False, default="DRAFT")
+    target_scope: Mapped[str] = mapped_column(String(12), nullable=False, default="ALL", server_default="ALL")
     publish_at: Mapped[datetime | None] = mapped_column(DateTime())
+    published_at: Mapped[datetime | None] = mapped_column(DateTime())
     expires_at: Mapped[datetime | None] = mapped_column(DateTime())
     created_by: Mapped[UUID | None] = mapped_column(UUIDBinary(), ForeignKey("users.id"))
     extra_data: Mapped[dict | None] = mapped_column(JSON)
@@ -76,6 +78,59 @@ class Announcement(Base):
     updated_at: Mapped[datetime] = mapped_column(DateTime(), nullable=False, default=utc_now_naive, onupdate=utc_now_naive)
 
     reads: Mapped[list["AnnouncementRead"]] = relationship(back_populates="announcement")
+    recipients: Mapped[list["AnnouncementRecipient"]] = relationship(back_populates="announcement")
+
+
+class AnnouncementRecipient(Base):
+    """Persisted audience membership and delivery receipt for an announcement."""
+    __tablename__ = "announcement_recipients"
+    __table_args__ = (Index("ix_announcement_recipients_user_delivered", "user_id", "delivered_at"),)
+
+    announcement_id: Mapped[UUID] = mapped_column(
+        UUIDBinary(), ForeignKey("announcements.id"), primary_key=True
+    )
+    user_id: Mapped[UUID] = mapped_column(UUIDBinary(), ForeignKey("users.id"), primary_key=True)
+    delivered_at: Mapped[datetime | None] = mapped_column(DateTime())
+    created_at: Mapped[datetime] = mapped_column(DateTime(), nullable=False, default=utc_now_naive)
+
+    announcement: Mapped[Announcement] = relationship(back_populates="recipients")
+
+
+class Notification(Base):
+    """Unique automated notification event, separate from admin announcements."""
+    __tablename__ = "notifications"
+    __table_args__ = (UniqueConstraint("event_key", name="uq_notifications_event_key"),)
+
+    id: Mapped[UUID] = mapped_column(UUIDBinary(), primary_key=True, default=uuid4)
+    notification_type: Mapped[str] = mapped_column(String(48), nullable=False, index=True)
+    event_key: Mapped[str] = mapped_column(String(191), nullable=False)
+    title: Mapped[str] = mapped_column(String(180), nullable=False)
+    message: Mapped[str] = mapped_column(Text, nullable=False)
+    priority: Mapped[str] = mapped_column(String(16), nullable=False, default="NORMAL", server_default="NORMAL")
+    payload: Mapped[dict] = mapped_column(JSON, nullable=False)
+    created_at: Mapped[datetime] = mapped_column(DateTime(), nullable=False, default=utc_now_naive)
+    expires_at: Mapped[datetime | None] = mapped_column(DateTime())
+
+    recipients: Mapped[list["UserNotification"]] = relationship(back_populates="notification")
+
+
+class UserNotification(Base):
+    """Per-user delivery and read state for automated notifications."""
+    __tablename__ = "user_notifications"
+    __table_args__ = (
+        UniqueConstraint("notification_id", "user_id", name="uq_user_notifications_notification_user"),
+        Index("ix_user_notifications_user_created", "user_id", "created_at"),
+    )
+
+    id: Mapped[UUID] = mapped_column(UUIDBinary(), primary_key=True, default=uuid4)
+    notification_id: Mapped[UUID] = mapped_column(
+        UUIDBinary(), ForeignKey("notifications.id"), nullable=False
+    )
+    user_id: Mapped[UUID] = mapped_column(UUIDBinary(), ForeignKey("users.id"), nullable=False)
+    created_at: Mapped[datetime] = mapped_column(DateTime(), nullable=False, default=utc_now_naive)
+    read_at: Mapped[datetime | None] = mapped_column(DateTime())
+
+    notification: Mapped[Notification] = relationship(back_populates="recipients")
 
 
 class AnnouncementRead(Base):

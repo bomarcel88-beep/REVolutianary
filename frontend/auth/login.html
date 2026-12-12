@@ -25,6 +25,7 @@
     <script src="https://unpkg.com/lucide@0.468.0/dist/umd/lucide.min.js"
             defer></script>
 
+    <script src="../api.js" defer></script>
     <script src="auth.js" defer></script>
 </head>
 
@@ -50,9 +51,6 @@
 
             <span class="navbar-label">ACCOUNT</span>
 
-            <a href="register.html" class="nav-link">
-                Register
-            </a>
 
         </header>
 
@@ -88,7 +86,6 @@
 
                 <form id="login-form"
                       class="auth-form"
-                      action="/api/v1/auth/login"
                       method="POST">
 
                     <div class="form-group">
@@ -189,22 +186,7 @@
 
                 </form>
 
-                <div class="divider">
-
-                    <span></span>
-                    <p>NEW HERE?</p>
-                    <span></span>
-
-                </div>
-
-                <a href="register.html"
-                   class="secondary-button">
-
-                    Create an account
-
-                    <i data-lucide="arrow-up-right"></i>
-
-                </a>
+                <a class="secondary-button" href="register.html">Create an account</a>
 
             </section>
 

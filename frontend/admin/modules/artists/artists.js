@@ -3,7 +3,6 @@
 
 const Artists = (() => {
 
-    const STORAGE_KEY = "revolution_artists_v1";
 
     const MAX_IMAGE_SIZE = 15 * 1024 * 1024;
 
@@ -115,7 +114,7 @@ const Artists = (() => {
             id: String(row.id),
             name: row.name || "",
             genre: row.genre || "Other",
-            photo: row.photo || row.image_url || "",
+            photo: HackstageAPI.asset(row.photo || row.image_url),
             createdAt: Date.parse(row.created_at || "") || Date.now(),
             updatedAt: Date.parse(row.updated_at || "") || Date.now()
         };
@@ -996,9 +995,12 @@ const Artists = (() => {
 
     // SAVE ARTIST
 
-    async function handleFormSubmit(event) {
-
+    function handleFormSubmit(event) {
         event.preventDefault();
+        return submitOnce(event.currentTarget, handleFormSubmitOnce);
+    }
+
+    async function handleFormSubmitOnce() {
 
         if (processingPhoto) return;
 
@@ -1028,13 +1030,6 @@ const Artists = (() => {
 
         }
 
-        if (!selectedPhoto) {
-
-            showFormError("Please upload an artist photo.");
-
-            return;
-
-        }
 
         const duplicate = artists.some(artist =>
 
@@ -1070,7 +1065,7 @@ const Artists = (() => {
         }
 
         const artist = {
-
+            ...existing,
             id: editingId || generateId(),
 
             name,
@@ -1266,18 +1261,7 @@ const Artists = (() => {
 
         });
 
-        window.addEventListener("storage", event => {
 
-            if (
-                event.key !== STORAGE_KEY &&
-                event.key !== null
-            ) return;
-
-            artists = loadArtists();
-
-            renderAll();
-
-        });
 
     }
 
@@ -1296,7 +1280,7 @@ const Artists = (() => {
         }
 
         try {
-            artists = (await window.HackstageAPI.getAll("/api/v1/admin/artists")).map(fromApiArtist);
+            artists = (await window.HackstageAPI.getAll("/api/v1/admin/artists")).filter(a => a.is_active).map(fromApiArtist);
             section.hidden = false;
             renderAll();
         } catch (error) {
@@ -1347,64 +1331,4 @@ const Artists = (() => {
     ).href;
 
     document.head.appendChild(stylesheet);
-
-    function connectArtistsModule() {
-
-        if (typeof navigateTo !== "function") {
-
-            console.error(
-                "Artists: dashboard navigation is unavailable."
-            );
-
-            return;
-
-        }
-
-        const originalNavigateTo = navigateTo;
-
-        navigateTo = function (pageName) {
-
-            Artists.deactivate();
-
-            originalNavigateTo(pageName);
-
-            if (pageName === "artists") {
-
-                const placeholder =
-                    document.getElementById("module-content");
-
-                placeholder.hidden = true;
-
-                Artists.init();
-
-            }
-
-            Artists.updateStats();
-
-        };
-
-        Artists.updateStats();
-
-        if (window.location.hash === "#artists") {
-
-            navigateTo("artists");
-
-        }
-
-    }
-
-    if (document.readyState === "loading") {
-
-        document.addEventListener(
-            "DOMContentLoaded",
-            connectArtistsModule,
-            { once: true }
-        );
-
-    } else {
-
-        connectArtistsModule();
-
-    }
-
 })();

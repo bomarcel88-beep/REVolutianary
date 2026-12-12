@@ -3,7 +3,7 @@
 
 const Settings = (() => {
 
-    const STORAGE_KEY = "revolution_settings_v1";
+    let festivalTimezone = "UTC";
 
     const FEATURES = [
 
@@ -77,7 +77,7 @@ const Settings = (() => {
         {
             key: "registration",
             name: "Registration",
-            description: "Allow new participant accounts.",
+            description: "Public registration is enabled for participants only.",
             icon: "user-plus"
         },
 
@@ -167,7 +167,7 @@ const Settings = (() => {
 
                 endAt: "",
 
-                timezone: "Europe/Bucharest",
+                timezone: festivalTimezone,
 
                 status: "upcoming",
 
@@ -381,7 +381,8 @@ const Settings = (() => {
 
             }
 
-            result.festival.timezone = "Europe/Bucharest";
+        result.festival.timezone = festivalTimezone;
+        result.application.registration = true;
 
             result.updatedAt = Number.isFinite(saved.updatedAt)
 
@@ -861,7 +862,7 @@ const Settings = (() => {
 
                                         id="settings-timezone"
 
-                                        value="Europe/Bucharest"
+                                        value=""
 
                                         readonly
 
@@ -909,11 +910,7 @@ const Settings = (() => {
 
                         <span>
 
-                            Feature preferences are saved locally.
-
-                            The participant application must enforce
-
-                            these settings when connected.
+                        Feature preferences are saved in admin settings. Participant pages cannot read these settings yet.
 
                         </span>
 
@@ -1151,9 +1148,7 @@ const Settings = (() => {
 
                             <p>
 
-                                Export locally stored festival
-
-                                configuration as JSON.
+                        Export festival configuration as JSON.
 
                             </p>
 
@@ -1295,7 +1290,7 @@ const Settings = (() => {
 
                             <h3>Administrator profile</h3>
 
-                            <p>Manage your local display preferences.</p>
+                            <p>Manage the dashboard display name.</p>
 
                         </div>
 
@@ -1369,13 +1364,7 @@ const Settings = (() => {
 
                                 <span>
 
-                                    Password changes, secure sessions
-
-                                    and account permissions require
-
-                                    the Bun authentication backend.
-
-                                    Under development.
+                        Password and permission changes are unavailable here.
 
                                 </span>
 
@@ -1536,6 +1525,7 @@ const Settings = (() => {
             const key = input.dataset.settingsKey;
 
             input.checked = settings[group][key] === true;
+            if (key === "registration") input.disabled = true;
 
         });
 
@@ -1629,7 +1619,7 @@ const Settings = (() => {
 
                 timeStyle: "short",
 
-                timeZone: "Europe/Bucharest"
+                timeZone: festivalTimezone
 
             }
 
@@ -1889,9 +1879,12 @@ const Settings = (() => {
     // SAVE SETTINGS
     // =====================================
 
-    async function saveSettings(event) {
-
+    function saveSettings(event) {
         event.preventDefault();
+        return submitOnce(event.currentTarget, saveSettingsOnce);
+    }
+
+    async function saveSettingsOnce() {
 
         if (processingLogo) return;
 
@@ -1979,7 +1972,7 @@ const Settings = (() => {
 
             endAt: end,
 
-            timezone: "Europe/Bucharest",
+            timezone: festivalTimezone,
 
             status: el("settings-status").value,
 
@@ -2491,11 +2484,15 @@ const Settings = (() => {
         }
 
         try {
-            const saved = await window.HackstageAPI.get("/api/v1/admin/settings");
+            const [saved, festival] = await Promise.all([
+                HackstageAPI.get("/api/v1/admin/settings"), HackstageAPI.get("/api/v1/festivals/active")
+            ]);
+            festivalTimezone = festival.timezone;
             settings = loadSettings(saved.festival_config || {});
+            if (!saved.festival_config) settings.festival.name = festival.name;
         } catch (error) {
-            settings = getDefaults();
-            showError(`Could not load saved festival settings: ${error.message}`);
+            showModuleError("Settings", "festival settings API", error);
+            return;
         }
 
         section.hidden = false;
@@ -2559,103 +2556,5 @@ const Settings = (() => {
         ).href;
 
         document.head.appendChild(stylesheet);
-
     }
-
-    function connectSettingsModule() {
-
-        if (typeof navigateTo !== "function") {
-
-            console.error(
-
-                "Settings: dashboard navigation unavailable."
-
-            );
-
-            return;
-
-        }
-
-        const originalNavigateTo = navigateTo;
-
-        navigateTo = function(pageName) {
-
-            Settings.deactivate();
-
-            originalNavigateTo(pageName);
-
-            if (pageName === "settings") {
-
-                try {
-
-                    Settings.init();
-
-                    const placeholder =
-
-                        document.getElementById("module-content");
-
-                    if (placeholder) {
-
-                        placeholder.hidden = true;
-
-                    }
-
-                } catch (error) {
-
-                    Settings.deactivate();
-
-                    console.error(
-
-                        "Settings initialization failed.",
-
-                        error
-
-                    );
-
-                    if (typeof showModuleError === "function") {
-
-                        showModuleError(
-
-                            "Settings",
-
-                            "modules/settings/settings.js",
-
-                            error
-
-                        );
-
-                    }
-
-                }
-
-            }
-
-        };
-
-        if (window.location.hash === "#settings") {
-
-            navigateTo("settings");
-
-        }
-
-    }
-
-    if (document.readyState === "loading") {
-
-        document.addEventListener(
-
-            "DOMContentLoaded",
-
-            connectSettingsModule,
-
-            { once: true }
-
-        );
-
-    } else {
-
-        connectSettingsModule();
-
-    }
-
 })();

@@ -14,6 +14,7 @@ Frontend and backend use this document as the integration contract. IDs are UUID
 
 | Method | Path | Access |
 |---|---|---|
+| POST | `/auth/register` | Public, USER only, HTTP 201 with the same token response as login |
 | POST | `/auth/login` | Public; returns the account role |
 | GET | `/auth/me` | USER |
 | POST | `/auth/refresh` | USER refresh token |
@@ -23,7 +24,9 @@ Frontend and backend use this document as the integration contract. IDs are UUID
 | POST | `/admin/auth/refresh` | ADMIN refresh token |
 | POST | `/admin/auth/logout` | ADMIN refresh token; HTTP 204 |
 
-Logout revokes the refresh session. An already issued access JWT remains valid until its short expiry, while each request checks the account is active and loads its current role from MySQL. There is no public registration endpoint.
+`POST /auth/register` accepts only `email`, `username` (3–32 ASCII letters, digits or underscores) and `password` (12–128 characters). The server creates a USER, profile and refresh session atomically. Duplicate email or username returns 409, invalid input including a role returns 422, and excessive requests return 429.
+
+Logout revokes the refresh session. An already issued access JWT remains valid until its short expiry, while each request checks the account is active and loads its current role from MySQL.
 
 Most successful responses use `{ "success": true, "data": ..., "meta": {} }`. A paginated `data` value contains `items`, `total`, `page`, `limit`, and `total_pages`. Authentication responses are top-level token objects. HTTP 204 responses have no body. Errors use `{ "success": false, "error": { "code": ..., "message": ..., "details": [...] } }`.
 
@@ -138,18 +141,41 @@ The authenticated Friends WebSocket (`POST /friends/ws-ticket`, then `/friends/w
 
 | Method | Path | Access |
 |---|---|---|
-| GET | `/notifications` | Public; currently visible notices |
-| GET | `/notifications/me` | USER; includes `is_read` |
-| GET | `/notifications/{notification_id}` | Public; visible notice |
-| PATCH | `/notifications/{notification_id}/read` | USER; records own read receipt, HTTP 204 |
-| GET | `/admin/notifications` | ADMIN; all statuses |
-| POST | `/admin/notifications` | ADMIN |
-| PATCH | `/admin/notifications/{notification_id}` | ADMIN |
-| POST | `/admin/notifications/{notification_id}/publish` | ADMIN |
-| POST | `/admin/notifications/{notification_id}/schedule` | ADMIN; requires `publish_at` |
-| DELETE | `/admin/notifications/{notification_id}` | ADMIN; archives |
+| GET | `/notifications` | Public; currently visible `ALL` announcements only, paginated |
+| GET | `/notifications/{notification_id}` | Public; visible `ALL` announcement only |
+| GET | `/notifications/me` | USER; currently visible announcements and automated notifications received by caller |
+| GET | `/notifications/me/unread` | USER; unread active items |
+| GET | `/notifications/me/history` | USER; all persisted items previously delivered to caller, including expired or archived announcements |
+| PATCH | `/notifications/{notification_id}/read` | USER; marks caller's own announcement or automated notification read, HTTP 204 |
+| POST | `/notifications/read-all` | USER; marks all caller's delivered items read, HTTP 204 |
+| GET | `/notifications/preferences` | USER; read own notification preferences |
+| PATCH | `/notifications/preferences` | USER; update own notification preferences |
+| GET | `/admin/notifications` | ADMIN; all announcement statuses, paginated |
+| POST | `/admin/notifications` | ADMIN; create draft, scheduled, or immediately published announcement |
+| PATCH | `/admin/notifications/{notification_id}` | ADMIN; update an unpublished announcement or published content/status |
+| POST | `/admin/notifications/{notification_id}/publish` | ADMIN; publish immediately |
+| POST | `/admin/notifications/{notification_id}/schedule` | ADMIN; requires offset-aware `publish_at` |
+| DELETE | `/admin/notifications/{notification_id}` | ADMIN; archives/deactivates |
+| GET | `/admin/notifications/{notification_id}/stats` | ADMIN; persisted recipient and read counts |
 
-Fields: `title`, `message`, `type` (`GENERAL`, `SCHEDULE`, `ARTIST`, `WEATHER`, `SAFETY`, `EMERGENCY`), `priority` (`LOW`, `NORMAL`, `HIGH`, `URGENT`), `status` (`DRAFT`, `SCHEDULED`, `PUBLISHED`, `ARCHIVED`), `publish_at`, and `expires_at`. Scheduled notices become visible at `publish_at`; expired or archived notices are hidden. Read receipts are unique per announcement and user. Real-time delivery is not implemented; clients use REST polling/refresh.
+Announcement fields are `title`, `message`, `type` (`GENERAL`, `SCHEDULE`, `ARTIST`, `WEATHER`, `SAFETY`, `EMERGENCY`), `priority` (`LOW`, `NORMAL`, `HIGH`, `URGENT`), `status` (`DRAFT`, `SCHEDULED`, `PUBLISHED`, `ARCHIVED`), scheduled `publish_at`, actual `published_at` in responses/events, `expires_at`, and `target_user_ids`. Omit `target_user_ids` to target all active USER accounts at publication time; provide 1–500 unique active USER IDs for an explicitly selected audience. Group targeting is not available because the current account model has no group membership. Audience changes are rejected after delivery. Admin responses include the selected IDs; user and public responses expose only `{ "scope": "ALL" | "SELECTED" }`.
+
+Scheduled announcements are changed to `PUBLISHED` by the backend scheduler at or after `publish_at`; they are not visible early. Expired and archived announcements are hidden from active lists. Each delivered audience membership is persisted in `announcement_recipients`; existing announcements and reads remain in MySQL. Read receipts are unique per announcement and user. `GET /notifications/me` is also the offline recovery endpoint: it returns paginated persisted items after reconnect, so the client does not need to rely on socket replay. The `history` endpoint includes prior deliveries even after expiry/archive.
+
+Publishing commits the announcement and recipient rows before any WebSocket send. The backend then sends `announcement.published` to each targeted user currently connected on the authenticated Friends socket. Content edits send `announcement.updated`; deactivation sends `announcement.deactivated`. Events use `{ "type": "…", "data": { "announcement_id", "title", "message", "type", "priority", "published_at", "expires_at", "target" } }`. `target` contains only the audience scope, never private user details. WebSocket failure does not roll back publication; offline clients recover via REST.
+
+The existing Friends socket ticket is reused: `POST /friends/ws-ticket`, then `/friends/ws?ticket=…`. No long-lived JWT is placed in the URL. The socket also delivers the existing Friends and Lineup events.
+
+Automated `Notification` records are separate from admin `Announcement` records and have a unique persistent `event_key`; each `UserNotification` row stores per-user delivery and read state. Smart events are:
+
+- `artist.performance_approaching`: sent once to active users who favorited the artist, if their preference is enabled and the performance is still published, active, and upcoming. Payload data includes artist name/avatar, stage name, `performance_id`, UTC start/end values, festival timezone, and reminder minutes.
+- `main_stage.artist_changed`: sent when an active published performance becomes current on the festival's configured Main Stage. Payload includes artist name/avatar, stage name, performance ID, and UTC start/end values.
+- `notification.created`: added to the user's persisted inbox for each automated delivery; it carries the notification ID and payload. The specialized event below also carries that ID and drives its popup, so clients can de-duplicate inbox state by `notification_id`.
+- `notification.read`: sent to the user's connected sessions after a read operation commits.
+
+`GET /notifications/preferences` returns `announcements`, `artist_performance`, `main_stage`, and `artist_reminder_minutes` (5–120; default 30). `PATCH` accepts any non-empty subset. Announcements switched off remain pending in MySQL and become deliverable if re-enabled before expiry. Artist reminders use the festival's IANA timezone for the human-readable message and include UTC timestamps plus the festival timezone in the payload. Cancelled, inactive, or past performances are excluded.
+
+The application starts a lightweight periodic scheduler with the API. It scans persisted scheduled announcements, upcoming favorites, and current Main Stage performances. Startup immediately checks due work after restarts; uniqueness constraints and row locks prevent duplicate event records and per-user deliveries across competing scheduler workers. Failed or offline WebSocket sends do not lose persisted notifications. The connection manager is in-process; with multiple API instances, DB delivery remains idempotent but socket delivery reaches only connections on the process that runs the scheduler. Use one API worker/instance unless a shared WebSocket broker is added.
 
 ## Participants and badges
 
@@ -250,11 +276,11 @@ The dashboard frontend stores festival settings under `festival_config` and Fest
 - MySQL `DATETIME` has no timezone; the application normalizes datetimes to UTC and serializes them with an explicit offset.
 - Structured settings and metadata use MySQL `JSON`. Map coordinates use decimal numeric columns; no PostGIS, PostgreSQL arrays, JSONB, or PostgreSQL-specific SQL is required.
 - Paginated lists use bounded `LIMIT`/`OFFSET`; multi-row menu replacement is one database transaction.
-- Migrations `20261212_01` through `20261212_10` are additive. No migration should be applied to a database before reviewing its target and current Alembic revision.
+- Migrations `20261212_01` through `20261212_11` are additive. No migration should be applied to a database before reviewing its target and current Alembic revision.
 
 ## Not implemented in this integration
 
-Public registration, password reset, live location, comments, reviews, games, map-layer management, and analytics beyond the overview counts are not exposed by the current backend. REST functionality above does not depend on these planned modules. No live-location or general-purpose event stream is claimed. Friends and lineup events share the existing authenticated Friends WebSocket.
+Password reset, live location, comments, reviews, games, map-layer management, and analytics beyond the overview counts are not exposed by the current backend. REST functionality above does not depend on these planned modules. No live-location or general-purpose event stream is claimed. Friends and lineup events share the existing authenticated Friends WebSocket.
 
 The following routes remain in the original v1 roadmap and are **not currently exposed**. They are listed to preserve the planned API surface; clients must not call them until they are implemented and added to the live OpenAPI document.
 

@@ -1,81 +1,1120 @@
-
 <!DOCTYPE html>
 <html lang="en">
+
 <head>
     <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <meta name="theme-color" content="#08050f">
+
+    <meta name="viewport"
+          content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+
+    <meta name="theme-color" content="#101012">
+
+    <meta name="description"
+          content="REVOLUTION — Your festival experience.">
 
     <title>REVOLUTION — Festival Experience</title>
 
-    <link rel="preconnect" href="https://fonts.googleapis.com">
-    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <!-- FONTS -->
 
-    <link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@400;500;600;700&family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+    <link rel="preconnect"
+          href="https://fonts.googleapis.com">
+
+    <link rel="preconnect"
+          href="https://fonts.gstatic.com"
+          crossorigin>
+
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=Space+Grotesk:wght@400;500;600;700&display=swap"
+          rel="stylesheet">
+
+    <!-- STYLES -->
 
     <link rel="stylesheet" href="style.css">
+    <link rel="stylesheet" href="animations.css">
+    <link rel="stylesheet" href="billboard.css">
+    <link rel="stylesheet" href="navbar.css">
+    <link rel="stylesheet" href="arcade-theme.css">
 
-    <script src="https://unpkg.com/lucide@0.468.0/dist/umd/lucide.min.js" defer></script>
+    <!-- ICONS -->
+
+    <script defer
+            src="https://unpkg.com/lucide@0.468.0/dist/umd/lucide.min.js">
+    </script>
+
+    <!-- SCRIPTS -->
+
+    <link rel="stylesheet" href="live.css">
+    <script defer src="api.js"></script>
+    <script defer src="live.js"></script>
+    <script defer src="script.js"></script>
+    <script defer src="animations.js"></script>
+    <script defer src="navbar.js"></script>
+
 </head>
+
+
 
 <body>
 
-    <div class="ambient-background" aria-hidden="true">
-        <div class="ambient-glow glow-top"></div>
-        <div class="ambient-glow glow-left"></div>
-        <div class="ambient-glow glow-right"></div>
-        <div class="ambient-grid"></div>
-    </div>
+    <!-- ======================================
+         HEADER
+         ====================================== -->
 
     <header class="header">
 
-        <nav class="navbar" aria-label="Main navigation">
+        <div class="header-container">
 
-            <a href="./index.html" class="brand">
+            <a href="#home" class="brand">
 
-                <div class="brand-icon">
-                    <i data-lucide="audio-lines"></i>
-                </div>
+                <i data-lucide="audio-lines"></i>
 
-                <span class="brand-name">
-                    REV<span>O</span>LUTION<span class="brand-dot">.</span>
-                </span>
+                REVOLUTION<span>.</span>
 
             </a>
 
-            <div class="nav-actions">
+
+            <!-- UNIVERSAL NAVIGATION -->
+
+            <nav class="rev-navigation" id="rev-navigation" aria-label="Main navigation">
+
+                <a href="#home" class="rev-nav-item active" data-nav-id="home" aria-current="page">
+
+                    <i data-lucide="house"></i>
+
+                    <span>Home</span>
+
+                </a>
+
+
+                <button type="button" class="rev-nav-item" data-nav-id="artists" data-protected="artists">
+
+                    <i data-lucide="headphones"></i>
+
+                    <span>Lineup</span>
+
+                </button>
+
+
+                <button type="button" class="rev-nav-item" data-nav-id="map" data-protected="map">
+
+                    <i data-lucide="map"></i>
+
+                    <span>Map</span>
+
+                </button>
+
+
+                <button type="button" class="rev-nav-item" data-nav-id="friends" data-protected="friends">
+
+                    <i data-lucide="users"></i>
+
+                    <span>Friends</span>
+
+                </button>
+
+
+                <button type="button" class="rev-nav-item" data-nav-id="arcade" data-protected="arcade">
+
+                    <i data-lucide="gamepad-2"></i>
+
+                    <span>Games</span>
+
+                </button>
+
+
+                <button type="button" class="rev-nav-item" data-nav-id="feed" data-protected="feed">
+
+                    <i data-lucide="images"></i>
+
+                    <span>Feed</span>
+
+                </button>
+
+
+                <button type="button" class="rev-nav-item rev-nav-profile" data-nav-id="profile"
+                    data-protected="profile">
+
+                    <i data-lucide="user-round"></i>
+
+                    <span>Profile</span>
+
+                </button>
+
+            </nav>
+
+
+            <!-- GUEST ACTIONS -->
+
+            <div class="header-actions" id="guest-actions">
 
                 <a href="auth/login.html" class="login-button">
+
                     Log in
-                </a>
-
-                <a href="auth/register.html" class="register-button">
-
-                    Register
-
-                    <i data-lucide="arrow-up-right"></i>
 
                 </a>
+                <a href="auth/register.html" class="primary-button register-button">Register</a>
+
 
             </div>
 
-        </nav>
+
+            <!-- AUTHENTICATED USER ACTIONS -->
+
+            <div class="header-actions" id="user-actions" hidden>
+
+                <button type="button" class="icon-button" data-protected="notifications" aria-label="Notifications">
+
+                    <i data-lucide="bell"></i>
+
+                </button>
+
+                <button type="button" class="user-avatar" data-protected="profile" aria-label="Your profile">
+
+                    <span id="avatar-initial">U</span>
+
+
+                </button>
+            <button type="button" class="login-button" data-logout>Log out</button>
+
+            </div>
+
+        </div>
 
     </header>
 
-    <main id="main-content">
 
-        <!-- Future festival content -->
+    <!-- ======================================
+         MAIN CONTENT
+         ====================================== -->
+
+    <main id="home">
+
+
+        <!-- ==================================
+             HERO
+             ================================== -->
+
+        <section class="hero">
+
+            <div class="hero-image"></div>
+
+            <div class="hero-overlay"></div>
+
+
+            <div class="container hero-content">
+
+                <div class="hero-eyebrow">
+
+                    <span class="eyebrow-line"></span>
+
+                    <span id="festival-name">THE REVOLUTION FESTIVAL EXPERIENCE</span>
+
+                </div>
+
+
+                <h1>
+
+                    FEEL THE<br>
+
+                    <span>MOMENT.</span>
+
+                </h1>
+
+
+                <p class="hero-description" id="hero-description">
+
+                    Discover the lineup, explore the festival
+                    and stay connected with your people.
+                    Everything starts here.
+
+                </p>
+
+
+                <div class="hero-actions">
+
+                    <button class="primary-button hero-button" data-protected="explore">
+
+                        Explore the festival
+
+                        <i data-lucide="arrow-up-right"></i>
+
+                    </button>
+
+
+                    <button class="glass-button hero-button" data-protected="map">
+
+                        <i data-lucide="map"></i>
+
+                        Festival map
+
+                    </button>
+
+                </div>
+
+
+                <div class="hero-details">
+
+                    <div class="hero-detail">
+
+                        <i data-lucide="map-pin"></i>
+
+                        <span id="festival-location">
+
+                            Festival location
+
+                        </span>
+
+                    </div>
+
+
+                    <div class="hero-detail">
+
+                        <i data-lucide="calendar-days"></i>
+
+                        <span id="festival-date">
+
+                            Dates to be announced
+
+                        </span>
+
+                    </div>
+
+                </div>
+
+            </div>
+
+
+            <div class="hero-side-text">
+
+                REVOLUTION / FESTIVAL CULTURE
+
+            </div>
+
+
+            <div class="hero-bottom-fade"></div>
+
+
+            <div class="hero-caption">
+
+                <span>01 — THE EXPERIENCE</span>
+
+                <span>REVOLUTION®</span>
+
+            </div>
+
+        </section>
+
+
+        <!-- ==================================
+             FESTIVAL NEON BILLBOARD
+             ================================== -->
+
+        <div class="festival-billboard">
+
+            <div class="billboard-track">
+
+                <div class="billboard-group">
+
+                    <span>MUSIC</span>
+
+                    <span class="billboard-star">✳</span>
+
+                    <span>CULTURE</span>
+
+                    <span class="billboard-star">✳</span>
+
+                    <span>COMMUNITY</span>
+
+                    <span class="billboard-star">✳</span>
+
+                    <span>ONE FESTIVAL. ONE ENERGY.</span>
+
+                    <span class="billboard-star">✳</span>
+
+                    <span>FEEL THE MOMENT</span>
+
+                    <span class="billboard-star">✳</span>
+
+                    <span>REVOLUTION</span>
+
+                    <span class="billboard-star">✳</span>
+
+                </div>
+
+
+                <!-- DUPLICATED FOR SEAMLESS LOOP -->
+
+                <div class="billboard-group" aria-hidden="true">
+
+                    <span>MUSIC</span>
+
+                    <span class="billboard-star">✳</span>
+
+                    <span>CULTURE</span>
+
+                    <span class="billboard-star">✳</span>
+
+                    <span>COMMUNITY</span>
+
+                    <span class="billboard-star">✳</span>
+
+                    <span>ONE FESTIVAL. ONE ENERGY.</span>
+
+                    <span class="billboard-star">✳</span>
+
+                    <span>FEEL THE MOMENT</span>
+
+                    <span class="billboard-star">✳</span>
+
+                    <span>REVOLUTION</span>
+
+                    <span class="billboard-star">✳</span>
+
+                </div>
+
+            </div>
+
+        </div>
+
+
+        <!-- ==================================
+             COUNTDOWN
+             ================================== -->
+
+        <section class="container countdown-section" id="countdown-section" hidden>
+
+            <div class="countdown-card">
+
+                <div class="countdown-intro">
+
+                    <span class="section-kicker">
+
+                        COUNTDOWN
+
+                    </span>
+
+                    <h2 id="countdown-title">
+
+                        See you at the festival.
+
+                    </h2>
+
+                </div>
+
+
+                <div class="countdown">
+
+                    <div class="countdown-unit">
+
+                        <strong id="countdown-days">00</strong>
+
+                        <span>DAYS</span>
+
+                    </div>
+
+
+                    <span class="countdown-separator">:</span>
+
+
+                    <div class="countdown-unit">
+
+                        <strong id="countdown-hours">00</strong>
+
+                        <span>HOURS</span>
+
+                    </div>
+
+
+                    <span class="countdown-separator">:</span>
+
+
+                    <div class="countdown-unit">
+
+                        <strong id="countdown-minutes">00</strong>
+
+                        <span>MIN</span>
+
+                    </div>
+
+
+                    <span class="countdown-separator">:</span>
+
+
+                    <div class="countdown-unit">
+
+                        <strong id="countdown-seconds">00</strong>
+
+                        <span>SEC</span>
+
+                    </div>
+
+                </div>
+
+            </div>
+
+        </section>
+
+
+        <!-- ==================================
+             QUICK ACCESS
+             ================================== -->
+
+        <section class="container quick-access">
+
+            <div class="section-heading">
+
+                <div>
+
+                    <span class="section-kicker">
+
+                        FESTIVAL ESSENTIALS
+
+                    </span>
+
+                    <h2>Start exploring.</h2>
+
+                </div>
+
+                <span class="section-index">
+
+                    01 — DISCOVER
+
+                </span>
+
+            </div>
+
+
+            <div class="quick-grid">
+
+
+                <!-- MAP -->
+
+                <button class="quick-card" data-protected="map">
+
+                    <div class="quick-icon">
+
+                        <i data-lucide="map"></i>
+
+                    </div>
+
+                    <div class="quick-info">
+
+                        <h3>Festival Map</h3>
+
+                        <p>Stages, friends and locations.</p>
+
+                    </div>
+
+                    <i class="quick-arrow" data-lucide="arrow-up-right"></i>
+
+                </button>
+
+
+                <!-- LINEUP -->
+
+                <button class="quick-card" data-protected="artists">
+
+                    <div class="quick-icon">
+
+                        <i data-lucide="headphones"></i>
+
+                    </div>
+
+                    <div class="quick-info">
+
+                        <h3>Lineup</h3>
+
+                        <p>Artists and set times.</p>
+
+                    </div>
+
+                    <i class="quick-arrow" data-lucide="arrow-up-right"></i>
+
+                </button>
+
+
+                <!-- FOOD AND DRINKS -->
+
+                <button class="quick-card" data-protected="restaurants">
+
+                    <div class="quick-icon">
+
+                        <i data-lucide="utensils"></i>
+
+                    </div>
+
+                    <div class="quick-info">
+
+                        <h3>Food & Drinks</h3>
+
+                        <p>Restaurants and menus.</p>
+
+                    </div>
+
+                    <i class="quick-arrow" data-lucide="arrow-up-right"></i>
+
+                </button>
+
+
+                <!-- ARCADE -->
+
+                <button class="quick-card" data-protected="arcade">
+
+                    <div class="quick-icon">
+
+                        <i data-lucide="gamepad-2"></i>
+
+                    </div>
+
+                    <div class="quick-info">
+
+                        <h3>REV Arcade</h3>
+
+                        <p>Games and leaderboards.</p>
+
+                    </div>
+
+                    <i class="quick-arrow" data-lucide="arrow-up-right"></i>
+
+                </button>
+
+            </div>
+
+        </section>
+
+
+        <!-- ==================================
+             EXPLORE
+             ================================== -->
+
+        <section class="container explore-section">
+
+            <div class="section-heading">
+
+                <div>
+
+                    <span class="section-kicker">
+
+                        THE EXPERIENCE
+
+                    </span>
+
+                    <h2>Beyond the music.</h2>
+
+                </div>
+
+
+                <button class="text-button" data-protected="explore">
+
+                    Explore all
+
+                    <i data-lucide="arrow-right"></i>
+
+                </button>
+
+            </div>
+
+
+            <div class="experience-grid">
+
+
+                <!-- MUSIC -->
+
+                <button class="experience-card experience-large" data-protected="artists">
+
+                    <div class="experience-image artists-image"></div>
+
+                    <div class="experience-overlay"></div>
+
+
+                    <span class="experience-tag">
+
+                        01 / MUSIC
+
+                    </span>
+
+
+                    <div class="experience-content">
+
+                        <h3>Find your<br>frequency.</h3>
+
+                        <p>
+
+                            Discover the artists and plan your night.
+
+                        </p>
+
+
+                        <span class="experience-link">
+
+                            View lineup
+
+                            <i data-lucide="arrow-up-right"></i>
+
+                        </span>
+
+                    </div>
+
+                </button>
+
+
+                <!-- PEOPLE -->
+
+                <button class="experience-card" data-protected="social">
+
+                    <div class="experience-image community-image"></div>
+
+                    <div class="experience-overlay"></div>
+
+
+                    <span class="experience-tag">
+
+                        02 / PEOPLE
+
+                    </span>
+
+
+                    <div class="experience-content">
+
+                        <h3>Find your people.</h3>
+
+
+                        <span class="experience-link">
+
+                            Explore community
+
+                            <i data-lucide="arrow-up-right"></i>
+
+                        </span>
+
+                    </div>
+
+                </button>
+
+
+                <!-- FOOD -->
+
+                <button class="experience-card" data-protected="restaurants">
+
+                    <div class="experience-image food-image"></div>
+
+                    <div class="experience-overlay"></div>
+
+
+                    <span class="experience-tag">
+
+                        03 / FOOD
+
+                    </span>
+
+
+                    <div class="experience-content">
+
+                        <h3>Take a break.</h3>
+
+
+                        <span class="experience-link">
+
+                            Food & drinks
+
+                            <i data-lucide="arrow-up-right"></i>
+
+                        </span>
+
+                    </div>
+
+                </button>
+
+            </div>
+
+        </section>
+
+
+        <!-- ==================================
+             COMMUNITY
+             ================================== -->
+
+        <section class="community-section">
+
+            <div class="container community-layout">
+
+                <div class="community-content">
+
+                    <span class="section-kicker">
+
+                        02 — COMMUNITY
+
+                    </span>
+
+
+                    <h2>
+
+                        BETTER<br>
+
+                        <span>TOGETHER.</span>
+
+                    </h2>
+
+
+                    <p>
+
+                        Meet new people, find your friends
+                        on the festival map and share your
+                        favorite moments with the community.
+
+                    </p>
+
+
+                    <button class="primary-button" data-protected="social">
+
+                        Discover community
+
+                        <i data-lucide="arrow-up-right"></i>
+
+                    </button>
+
+
+                    <div class="community-features">
+
+                        <div>
+
+                            <i data-lucide="map-pin"></i>
+
+                            <span>Find your friends</span>
+
+                        </div>
+
+
+                        <div>
+
+                            <i data-lucide="camera"></i>
+
+                            <span>Share your moments</span>
+
+                        </div>
+
+
+                        <div>
+
+                            <i data-lucide="users"></i>
+
+                            <span>Meet new people</span>
+
+                        </div>
+
+                    </div>
+
+                </div>
+
+
+                <!-- ANIMATED PHOTO FRAME -->
+
+                <div class="community-visual">
+
+                    <div class="community-photo"></div>
+
+                    <div class="photo-caption">
+
+                        THE PEOPLE MAKE THE FESTIVAL.
+
+                    </div>
+
+                </div>
+
+            </div>
+
+        </section>
+
+
+        <!-- ==================================
+             REV ARCADE
+             ================================== -->
+
+        <section class="container arcade-section">
+
+            <div class="arcade-banner">
+
+                <div class="arcade-content">
+
+                    <span class="section-kicker">
+
+                        03 — PLAY
+
+                    </span>
+
+
+                    <h2>
+
+                        REV<span> ARCADE.</span>
+
+                    </h2>
+
+
+                    <p>
+
+                        Take on endless challenges, beat your
+                        personal best and climb the leaderboard.
+
+                    </p>
+
+
+                    <button class="primary-button" data-protected="arcade">
+
+                        Enter the arcade
+
+                        <i data-lucide="arrow-up-right"></i>
+
+                    </button>
+
+                </div>
+
+
+                <div class="arcade-decoration" aria-hidden="true">
+
+                    <div class="arcade-symbol">
+
+                        <i data-lucide="gamepad-2"></i>
+
+                    </div>
+
+
+                    <span class="arcade-label">
+
+                        PLAY / COMPETE / REPEAT
+
+                    </span>
+
+                </div>
+
+            </div>
+
+        </section>
+
+
+        <!-- ==================================
+             AI ASSISTANT
+             ================================== -->
+
+        <section class="container ai-section">
+
+            <button class="ai-card" data-protected="ai">
+
+                <div class="ai-icon">
+
+                    <i data-lucide="sparkles"></i>
+
+                </div>
+
+
+                <div class="ai-content">
+
+                    <h3>Meet REV AI.</h3>
+
+                    <p>
+
+                        Your personal guide to the festival.
+
+                    </p>
+
+                </div>
+
+
+                <span class="ai-arrow">
+
+                    <i data-lucide="arrow-up-right"></i>
+
+                </span>
+
+            </button>
+
+        </section>
+
+
+        <!-- ==================================
+             JOIN THE REVOLUTION
+             ================================== -->
+
+        <section class="join-section" id="join-section">
+
+            <div class="container join-content">
+
+                <span class="section-kicker">
+
+                    YOUR ALL-ACCESS EXPERIENCE
+
+                </span>
+
+
+                <h2>
+
+                    JOIN THE<br>
+
+                    REVOLUTION<span>.</span>
+
+                </h2>
+
+
+                <p>
+
+                    One account. The entire festival.
+
+                </p>
+
+
+            <a href="auth/register.html" class="primary-button">Create account</a>
+
+            </div>
+
+        </section>
 
     </main>
 
-    <script>
-        document.addEventListener("DOMContentLoaded", () => {
-            if (window.lucide) {
-                lucide.createIcons();
-            }
-        });
-    </script>
+
+    <!-- ======================================
+         FOOTER
+         ====================================== -->
+
+    <footer class="footer">
+
+        <div class="container footer-container">
+
+            <a href="#home" class="brand">
+
+                <i data-lucide="audio-lines"></i>
+
+                REVOLUTION<span>.</span>
+
+            </a>
+
+
+            <p>
+
+                Music. Culture. Community.
+
+            </p>
+
+
+            <span class="copyright">
+
+                © <span id="current-year"></span> REVOLUTION
+
+            </span>
+
+        </div>
+
+    </footer>
+
+
+    <!-- ======================================
+         AUTHENTICATION MODAL
+         ====================================== -->
+
+    <dialog class="auth-modal" id="auth-modal" aria-labelledby="auth-title">
+
+        <button class="modal-close" id="close-auth-modal" aria-label="Close dialog">
+
+            <i data-lucide="x"></i>
+
+        </button>
+
+
+        <div class="modal-lock">
+
+            <i data-lucide="lock-keyhole"></i>
+
+        </div>
+
+
+        <span class="section-kicker">
+
+            MEMBERS ACCESS
+
+        </span>
+
+
+        <h2 id="auth-title">
+
+            Join the experience.
+
+        </h2>
+
+
+        <p id="auth-modal-description">
+
+                Log in to continue.
+
+        </p>
+
+
+        <div class="modal-actions">
+
+            <a href="auth/login.html" class="primary-button" id="modal-login">
+
+                Log in
+
+                <i data-lucide="arrow-right"></i>
+
+            </a>
+                <a href="auth/register.html" class="glass-button">Register</a>
+            </div>
+
+        <button class="maybe-later" id="maybe-later">
+
+            Maybe later
+
+        </button>
+
+    </dialog>
+
+
+    <!-- ======================================
+         FEATURE PLACEHOLDER
+         ====================================== -->
+
+    <dialog class="feature-modal" id="feature-modal" aria-labelledby="feature-modal-title">
+
+        <button class="modal-close" id="close-feature-modal" aria-label="Close dialog">
+
+            <i data-lucide="x"></i>
+
+        </button>
+
+
+        <div class="modal-lock">
+
+            <i data-lucide="construction"></i>
+
+        </div>
+
+
+        <span class="section-kicker">
+
+            COMING NEXT
+
+        </span>
+
+
+        <h2 id="feature-modal-title">
+
+            Coming soon
+
+        </h2>
+
+
+        <p id="feature-modal-description">
+
+            This experience is currently under development.
+
+        </p>
+
+
+        <button class="primary-button" id="feature-modal-back">
+
+            Back to home
+
+        </button>
+
+    </dialog>
 
 </body>
+
 </html>

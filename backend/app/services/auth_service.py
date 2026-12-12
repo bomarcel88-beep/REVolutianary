@@ -15,6 +15,7 @@ from app.core.security import (
     verify_password,
     verify_unknown_user_password,
 )
+from app.models.features import ParticipantProfile
 from app.models.refresh_session import RefreshSession
 from app.models.user import User, UserRole, utc_now_naive
 from app.schemas.auth import AuthTokenResponse
@@ -82,6 +83,24 @@ def _token_response(db: Session, user: User, refresh_token: str) -> AuthTokenRes
     )
     db.commit()
     return response
+
+
+def register_participant(db: Session, *, email: str, username: str, password: str) -> AuthTokenResponse:
+    user = User(email=normalize_email(email), password_hash=hash_password(password), role=UserRole.USER)
+    try:
+        db.add(user)
+        db.flush()
+        db.add(ParticipantProfile(user_id=user.id, username=username, display_name=username, full_name=username))
+        db.flush()
+    except IntegrityError:
+        db.rollback()
+        raise AccountAlreadyExists from None
+    try:
+        # The existing token helper commits the account, profile and session together.
+        return _token_response(db, user, _new_refresh_token())
+    except Exception:
+        db.rollback()
+        raise
 
 
 def authenticate(

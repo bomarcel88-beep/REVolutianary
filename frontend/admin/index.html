@@ -36,13 +36,14 @@
 
     <!-- EXTERNAL LIBRARIES -->
 
-    <script src="https://unpkg.com/lucide@latest"></script>
+    <script src="https://unpkg.com/lucide@0.468.0/dist/umd/lucide.min.js"></script>
 
     <script src="https://unpkg.com/maplibre-gl@4.7.1/dist/maplibre-gl.js"></script>
 
+    <style>body[hidden] {display:none!important}</style>
 </head>
 
-<body>
+<body hidden>
 
     <!-- SIDEBAR -->
 
@@ -402,7 +403,7 @@
 
                                     <strong>No activity data yet</strong>
 
-                                    <span>Activity will appear here.</span>
+                                    <span>Activity chart unavailable.</span>
 
                                 </div>
 
@@ -777,12 +778,10 @@
 
                         </button>
 
-                        <button class="map-filter" data-category="bar">
 
-                            Bars
 
-                        </button>
-
+                        <button class="map-filter" data-category="info_point">Info</button>
+                        <button class="map-filter" data-category="parking">Parking</button>
                         <button class="map-filter" data-category="medical">
 
                             Medical
@@ -871,9 +870,6 @@
                         Entertainment
                     </span>
 
-                    <span style="--legend-color:#facc15">
-                        Bars
-                    </span>
 
                     <span style="--legend-color:#f87171">
                         Medical
@@ -1041,9 +1037,8 @@
                         Entertainment
                     </option>
 
-                    <option value="bar">
-                        Bar
-                    </option>
+                    <option value="parking">Parking</option>
+                    <option value="info_point">Information</option>
 
                     <option value="medical">
                         Medical point
@@ -1112,7 +1107,11 @@
 
             </div>
 
-            <div class="map-modal-footer">
+            <p id="map-error" role="alert"></p>
+                <div class="map-modal-footer">
+                <label id="main-stage-field" hidden>
+                    <input type="checkbox" id="location-main-stage"> Main Stage
+                </label>
 
                 <button type="button" class="secondary-button" id="cancel-map-modal">
 
@@ -1158,9 +1157,9 @@
 
             </div>
 
-            <strong>You're all caught up</strong>
+            <strong>Announcement tools</strong>
 
-            <p>No new notifications.</p>
+            <p>Participant notifications are managed in Announcements.</p>
 
         </div>
 
@@ -1178,8 +1177,7 @@
 
     <!-- MODULE SCRIPTS -->
 
-    <script src="../config.js"></script>
-    <script src="../auth/auth.js"></script>
+    <script src="../api.js"></script>
 
     <script src="modules/festival-map/map.js"></script>
 
@@ -1210,7 +1208,7 @@
 
     <!-- MAIN DASHBOARD SCRIPT (after module definitions) -->
     <script src="script.js?v=5"></script>
-    
+
 </body>
 
 </html>

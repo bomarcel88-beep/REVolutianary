@@ -1,0 +1,835 @@
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+    <link rel="stylesheet" href="../../live.css">
+    <script defer src="../../api.js"></script>
+    <script defer src="../../live.js"></script>
+
+    <meta charset="UTF-8">
+
+    <meta name="viewport"
+          content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+
+    <meta name="theme-color" content="#30203f">
+
+    <title>My Profile — REVOLUTION</title>
+
+    <link rel="preconnect"
+          href="https://fonts.googleapis.com">
+
+    <link rel="preconnect"
+          href="https://fonts.gstatic.com"
+          crossorigin>
+
+    <link
+        href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=Space+Grotesk:wght@400;500;600;700;800&display=swap"
+        rel="stylesheet">
+
+    <link rel="stylesheet" href="../../style.css">
+    <link rel="stylesheet" href="../../navbar.css">
+    <link rel="stylesheet" href="profile.css?v=1">
+
+    <script defer
+        src="https://unpkg.com/lucide@0.468.0/dist/umd/lucide.min.js">
+    </script>
+
+    <script defer src="profile.js?v=1"></script>
+
+</head>
+
+<body data-protected-page hidden class="profile-body">
+
+    <header class="header">
+
+        <div class="container header-container">
+
+            <a href="../../index.html" class="brand">
+
+                <i data-lucide="audio-lines"></i>
+
+                REVOLUTION<span>.</span>
+
+            </a>
+
+            <nav class="rev-navigation"
+                 aria-label="Main navigation">
+
+                <a href="../../index.html"
+                   class="rev-nav-item">
+
+                    <i data-lucide="house"></i>
+                    <span>Home</span>
+
+                </a>
+
+                <a href="../lineup/lineup.html"
+                   class="rev-nav-item">
+
+                    <i data-lucide="headphones"></i>
+                    <span>Lineup</span>
+
+                </a>
+
+                <a href="../map/map.html"
+                   class="rev-nav-item">
+
+                    <i data-lucide="map"></i>
+                    <span>Map</span>
+
+                </a>
+
+                <a href="../friends/friends.html"
+                   class="rev-nav-item">
+
+                    <i data-lucide="users"></i>
+                    <span>Friends</span>
+
+                </a>
+
+                <a href="../../index.html#arcade"
+                   class="rev-nav-item">
+
+                    <i data-lucide="gamepad-2"></i>
+                    <span>Games</span>
+
+                </a>
+
+                <a href="../../index.html#feed"
+                   class="rev-nav-item">
+
+                    <i data-lucide="images"></i>
+                    <span>Feed</span>
+
+                </a>
+
+                <a href="profile.html"
+                   class="rev-nav-item rev-nav-profile active"
+                   aria-current="page">
+
+                    <i data-lucide="user-round"></i>
+                    <span>Profile</span>
+
+                </a>
+
+            </nav>
+
+            <div class="header-actions">
+                <button type="button" class="icon-button" aria-label="Notifications" data-notifications><i data-lucide="bell"></i></button>
+                <button type="button" class="login-button" data-logout>Log out</button>
+            </div>
+
+        </div>
+
+    </header>
+
+    <main class="profile-page">
+
+        <div class="profile-container">
+
+            <!-- PROFILE HERO -->
+
+            <section class="profile-hero">
+
+                <div class="profile-hero-top">
+
+                    <span class="profile-kicker">
+
+                        REVOLUTION / YOUR IDENTITY
+
+                    </span>
+
+                    <button
+                        type="button"
+                        class="profile-icon-button"
+                        data-open-dialog="edit-profile-dialog"
+                        aria-label="Edit profile">
+
+                        <i data-lucide="settings"></i>
+
+                    </button>
+
+                </div>
+
+                <div class="profile-identity">
+
+                    <div class="profile-avatar-wrapper">
+
+                        <div
+                            class="profile-avatar"
+                            id="profile-avatar">
+
+                            <i data-lucide="user-round"></i>
+
+                        </div>
+
+                        <button
+                            type="button"
+                            class="profile-camera"
+                            id="change-photo"
+                            aria-label="Change profile photo">
+
+                            <i data-lucide="camera"></i>
+
+                        </button>
+
+                    </div>
+
+                    <div class="profile-identity-info">
+
+                        <h1 id="profile-name">
+
+                            Loading…
+
+                        </h1>
+
+                        <p id="profile-username">
+
+                            
+
+                        </p>
+
+                        <span
+                            class="profile-status"
+                            id="profile-status">
+
+                            
+
+                        </span>
+
+                        <p
+                            class="profile-bio"
+                            id="profile-bio">
+
+                            
+
+                        </p>
+
+                        <button
+                            type="button"
+                            class="profile-edit-button"
+                            data-open-dialog="edit-profile-dialog">
+
+                            <i data-lucide="pencil"></i>
+
+                            Edit profile
+
+                        </button>
+
+                    </div>
+
+                </div>
+
+            </section>
+
+            <!-- STATISTICS -->
+
+            <section class="profile-stats">
+
+                <a href="../friends/friends.html"
+                   class="profile-stat">
+
+                    <i data-lucide="users"></i>
+
+                    <strong id="profile-friends-count">0</strong>
+
+                    <span>Friends</span>
+
+                </a>
+
+                <button
+                    type="button"
+                    class="profile-stat"
+                    data-open-dialog="badge-collection-dialog">
+
+                    <i data-lucide="award"></i>
+
+                    <strong id="profile-badges-count">0</strong>
+
+                    <span>Badges</span>
+
+                </button>
+
+                <button
+                    type="button"
+                    class="profile-stat"
+                    data-coming-soon="My posts">
+
+                    <i data-lucide="images"></i>
+
+                    <strong>—</strong>
+
+                    <span>Posts</span>
+
+                </button>
+
+            </section>
+
+            <!-- PROFILE WORKSPACE -->
+
+            <div class="profile-workspace">
+
+                <div class="profile-main-column">
+
+                    <!-- ACHIEVEMENTS -->
+
+                    <section class="profile-panel">
+
+                        <div class="profile-panel-header">
+
+                            <div>
+
+                                <span class="profile-kicker">
+
+                                    YOUR PROGRESS
+
+                                </span>
+
+                                <h2>
+
+                                    <i data-lucide="award"></i>
+
+                                    My achievements
+
+                                </h2>
+
+                            </div>
+
+                            <button
+                                type="button"
+                                class="profile-text-button"
+                                data-open-dialog="badge-collection-dialog">
+
+                                View all
+
+                                <i data-lucide="chevron-right"></i>
+
+                            </button>
+
+                        </div>
+
+                        <div
+                            class="profile-badge-preview"
+                            id="profile-badge-preview">
+
+                        </div>
+
+                    </section>
+
+                    <!-- FAVOURITE ARTISTS -->
+
+                    <section class="profile-panel">
+
+                        <div class="profile-panel-header">
+
+                            <div>
+
+                                <span class="profile-kicker">
+
+                                    YOUR SOUND
+
+                                </span>
+
+                                <h2>
+
+                                    <i data-lucide="headphones"></i>
+
+                                    Favourite artists
+
+                                </h2>
+
+                            </div>
+
+                            <button
+                                type="button"
+                                class="profile-icon-button"
+                                data-open-dialog="artists-dialog"
+                                aria-label="Manage favourite artists">
+
+                                <i data-lucide="plus"></i>
+
+                            </button>
+
+                        </div>
+
+                        <div
+                            class="profile-artists-grid"
+                            id="profile-favourite-artists">
+
+                        </div>
+
+                    </section>
+
+                    <!-- PERSONAL INFORMATION -->
+
+                    <section class="profile-panel">
+
+                        <div class="profile-panel-header">
+
+                            <h2>
+
+                                <i data-lucide="music-2"></i>
+
+                                Music taste
+
+                            </h2>
+
+                        </div>
+
+                        <div class="profile-info-row">
+
+                            <span>Favourite genre</span>
+
+                            <strong id="profile-genre">
+
+                                Not selected
+
+                            </strong>
+
+                        </div>
+
+                    </section>
+
+                </div>
+
+                <aside class="profile-side-column">
+
+                    <!-- PRIVACY -->
+
+                    <section class="profile-panel">
+
+                        <div class="profile-panel-header">
+
+                            <div>
+
+                                <span class="profile-kicker">
+
+                                    YOUR PRIVACY
+
+                                </span>
+
+                                <h2>
+
+                                    <i data-lucide="shield-check"></i>
+
+                                    Location privacy
+
+                                </h2>
+
+                            </div>
+
+                        </div>
+
+                        <div
+                            class="profile-ghost-card"
+                            id="profile-ghost-card">
+
+                            <div class="profile-ghost-icon">
+
+                                <i data-lucide="ghost"></i>
+
+                            </div>
+
+                            <div class="profile-ghost-info">
+
+                                <strong>Ghost Mode</strong>
+
+                                <span id="profile-ghost-status">
+
+                                    Location hidden
+
+                                </span>
+
+                            </div>
+
+                            <button
+                                type="button"
+                                class="profile-switch"
+                                id="profile-ghost-toggle" disabled
+                                role="switch"
+                                aria-label="Ghost Mode"
+                                aria-checked="true">
+
+                                <span></span>
+
+                            </button>
+
+                        </div>
+
+                        <p class="profile-muted">
+
+                            Control whether your friends can
+                            see your location.
+
+                        </p>
+
+                        <a
+                            href="../map/map.html"
+                            class="profile-secondary-button">
+
+                            Open festival map
+
+                            <i data-lucide="arrow-up-right"></i>
+
+                        </a>
+
+                    </section>
+
+                    <!-- ACCOUNT OPTIONS -->
+
+                    <section class="profile-panel">
+
+                        <div class="profile-panel-header">
+
+                            <h2>
+
+                                <i data-lucide="settings"></i>
+
+                                Your account
+
+                            </h2>
+
+                        </div>
+
+                        <button
+                            type="button"
+                            class="profile-menu-item"
+                            data-coming-soon="My festival memories">
+
+                            <i data-lucide="images"></i>
+
+                            <span>My festival memories</span>
+
+                            <i data-lucide="chevron-right"></i>
+
+                        </button>
+
+                        <button
+                            type="button"
+                            class="profile-menu-item"
+                            data-coming-soon="My game scores">
+
+                            <i data-lucide="trophy"></i>
+
+                            <span>My game scores</span>
+
+                            <i data-lucide="chevron-right"></i>
+
+                        </button>
+
+                        <button
+                            type="button"
+                            class="profile-menu-item"
+                            data-notifications>
+
+                            <i data-lucide="bell"></i>
+
+                            <span>Notification settings</span>
+
+                            <i data-lucide="chevron-right"></i>
+
+                        </button>
+
+                        <button
+                            type="button"
+                            class="profile-menu-item"
+                            data-open-dialog="edit-profile-dialog">
+
+                            <i data-lucide="user-round"></i>
+
+                            <span>Account settings</span>
+
+                            <i data-lucide="chevron-right"></i>
+
+                        </button>
+
+                        <button
+                            type="button"
+                            class="profile-menu-item danger"
+                            data-logout>
+
+                            <i data-lucide="log-out"></i>
+
+                            <span>Log out</span>
+
+                        </button>
+
+                    </section>
+
+                </aside>
+
+            </div>
+
+
+        </div>
+
+    </main>
+
+    <!-- EDIT PROFILE DIALOG -->
+
+    <dialog
+        class="profile-dialog"
+        id="edit-profile-dialog"
+        aria-labelledby="edit-profile-title">
+
+        <div class="profile-dialog-header">
+
+            <h2 id="edit-profile-title">Edit profile</h2>
+
+            <button
+                type="button"
+                class="profile-icon-button"
+                data-close-dialog="edit-profile-dialog"
+                aria-label="Close">
+
+                <i data-lucide="x"></i>
+
+            </button>
+
+        </div>
+
+        <form id="edit-profile-form">
+
+            <label for="edit-full-name">Display name</label>
+
+            <input
+                type="text"
+                id="edit-full-name"
+                maxlength="160"
+                required>
+
+            <label for="edit-username">Username</label>
+
+            <input
+                type="text"
+                id="edit-username"
+                minlength="3"
+                maxlength="32"
+                pattern="[A-Za-z0-9_]{3,32}"
+                required>
+
+            <label for="edit-bio">Bio</label>
+
+            <textarea
+                id="edit-bio"
+                rows="3"
+                maxlength="500"></textarea>
+
+            <label for="edit-genre">Favourite genre</label>
+
+            <input
+                type="text"
+                id="edit-genre"
+                maxlength="40"
+                list="music-genres"
+                placeholder="Select or enter a genre">
+
+            <datalist id="music-genres">
+
+                <option value="EDM">
+                <option value="Techno">
+                <option value="House">
+                <option value="Pop">
+                <option value="Hip Hop">
+                <option value="Drum & Bass">
+                <option value="Rock">
+                <option value="Trap">
+                <option value="Trance">
+
+            </datalist>
+
+            <label for="edit-status">Profile status</label>
+
+            <select id="edit-status">
+
+                <option value="active">Available</option>
+
+                <option value="busy">Busy</option>
+
+                <option value="away">Away</option>
+
+            </select>
+                <fieldset>
+                    <legend>Public visibility</legend>
+                    <label><input id="visible-profile" type="checkbox" style="width:auto"> Profile</label>
+                    <label><input id="visible-bio" type="checkbox" style="width:auto"> Bio</label>
+                    <label><input id="visible-avatar" type="checkbox" style="width:auto"> Avatar</label>
+                </fieldset>
+
+            <p
+                class="profile-form-error"
+                id="profile-form-error"
+                role="alert"
+                hidden>
+
+            </p>
+
+            <button
+                type="submit"
+                class="profile-primary-button">
+
+                <i data-lucide="check"></i>
+
+                Save changes
+
+            </button>
+
+        </form>
+
+    </dialog>
+
+    <!-- BADGE COLLECTION DIALOG -->
+
+    <dialog
+        class="profile-dialog"
+        id="badge-collection-dialog"
+        aria-labelledby="badge-collection-title">
+
+        <div class="profile-dialog-header">
+
+            <div>
+
+                <h2 id="badge-collection-title">
+
+                    My badge collection
+
+                </h2>
+
+                <p id="badge-collection-count"></p>
+
+            </div>
+
+            <button
+                type="button"
+                class="profile-icon-button"
+                data-close-dialog="badge-collection-dialog"
+                aria-label="Close">
+
+                <i data-lucide="x"></i>
+
+            </button>
+
+        </div>
+
+        <input
+            type="search"
+            id="badge-search"
+            placeholder="Search badges..."
+            aria-label="Search badges">
+
+        <div
+            class="profile-badge-grid"
+            id="badge-collection-grid">
+
+        </div>
+
+        <div
+            class="profile-badge-detail"
+            id="profile-badge-detail"
+            aria-live="polite"
+            hidden>
+
+        </div>
+
+    </dialog>
+
+    <!-- FAVOURITE ARTISTS DIALOG -->
+
+    <dialog
+        class="profile-dialog"
+        id="artists-dialog"
+        aria-labelledby="artists-dialog-title">
+
+        <div class="profile-dialog-header">
+
+            <h2 id="artists-dialog-title">
+
+                Favourite artists
+
+            </h2>
+
+            <button
+                type="button"
+                class="profile-icon-button"
+                data-close-dialog="artists-dialog"
+                aria-label="Close">
+
+                <i data-lucide="x"></i>
+
+            </button>
+
+        </div>
+
+        <input
+            type="search"
+            id="artist-search"
+            placeholder="Search artists..."
+            aria-label="Search artists">
+
+        <div
+            class="profile-artist-picker"
+            id="profile-artist-picker">
+
+        </div>
+
+    </dialog>
+
+    <!-- COMING SOON DIALOG -->
+
+    <dialog
+        class="profile-dialog"
+        id="profile-coming-soon"
+        aria-labelledby="coming-soon-title">
+
+        <div class="profile-dialog-header">
+
+            <h2 id="coming-soon-title">
+
+                Coming soon
+
+            </h2>
+
+            <button
+                type="button"
+                class="profile-icon-button"
+                data-close-dialog="profile-coming-soon"
+                aria-label="Close">
+
+                <i data-lucide="x"></i>
+
+            </button>
+
+        </div>
+
+        <p id="coming-soon-description"
+           class="profile-muted">
+
+        </p>
+
+    </dialog>
+
+    <!-- PROFILE PHOTO INPUT -->
+
+    <input
+        type="file"
+        id="profile-photo-input"
+        accept="image/jpeg,image/png,image/webp"
+        hidden>
+
+    <!-- TOAST -->
+
+    <div
+        class="profile-toast"
+        id="profile-toast"
+        role="status"
+        hidden>
+
+        <i data-lucide="info"></i>
+
+        <span id="profile-toast-message"></span>
+
+    </div>
+
+</body>
+
+</html>

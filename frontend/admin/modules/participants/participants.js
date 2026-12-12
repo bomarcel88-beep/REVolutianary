@@ -3,7 +3,6 @@
 
 const Participants = (() => {
 
-    const STORAGE_KEY = "revolution_participants_v1";
 
     let participants = [];
     let section = null;
@@ -110,14 +109,11 @@ const Participants = (() => {
             participants = await window.HackstageAPI.syncCollection({
                 current: participants,
                 next: nextParticipants,
-                createPath: "/api/v1/participants",
                 updatePath: user => `/api/v1/admin/participants/${user.id}`,
                 deletePath: () => { throw new Error("Participants cannot be deleted from this list."); },
-                toPayload: user => ({
-                    username: user.username || null,
-                    full_name: user.fullName || null,
-                    ticket_type: user.ticket || "standard",
-                    status: user.status || "active"
+                toPayload: (user, previous) => ({
+                    ...(previous.status !== user.status ? {status:user.status} : {}),
+                    ...(previous.ticket !== user.ticket ? {ticket_type:user.ticket} : {})
                 }),
                 fromResponse: response => fromApiParticipant(response)
             });
@@ -1162,16 +1158,7 @@ const Participants = (() => {
 
     }
 
-    window.addEventListener("storage", event => {
 
-        if (
-            event.key === STORAGE_KEY ||
-            event.key === null
-        ) {
-            syncParticipants();
-        }
-
-    });
 
     window.addEventListener(
         "festival:participants-changed",
@@ -1250,89 +1237,5 @@ const Participants = (() => {
         ).href;
 
         document.head.appendChild(stylesheet);
-
     }
-
-    function connectParticipantsModule() {
-
-        if (typeof navigateTo !== "function") {
-
-            console.error(
-                "Participants: dashboard navigation unavailable."
-            );
-
-            return;
-
-        }
-
-        const originalNavigateTo = navigateTo;
-
-        navigateTo = function(pageName) {
-
-            Participants.deactivate();
-
-            originalNavigateTo(pageName);
-
-            if (pageName === "participants") {
-
-                const placeholder =
-                    document.getElementById("module-content");
-
-                try {
-
-                    Participants.init();
-
-                    if (placeholder) {
-                        placeholder.hidden = true;
-                    }
-
-                } catch (error) {
-
-                    console.error(
-                        "Participants initialization failed.",
-                        error
-                    );
-
-                    if (typeof showModuleError === "function") {
-
-                        showModuleError(
-                            "Participants",
-                            "modules/participants/participants.js",
-                            error
-                        );
-
-                    }
-
-                }
-
-            }
-
-            Participants.updateStats();
-
-        };
-
-        Participants.updateStats();
-
-        if (window.location.hash === "#participants") {
-
-            navigateTo("participants");
-
-        }
-
-    }
-
-    if (document.readyState === "loading") {
-
-        document.addEventListener(
-            "DOMContentLoaded",
-            connectParticipantsModule,
-            { once: true }
-        );
-
-    } else {
-
-        connectParticipantsModule();
-
-    }
-
 })();

@@ -3,9 +3,8 @@
 
 const Schedule = (() => {
 
-    const STORAGE_KEY = "revolution_schedule_v1";
 
-    const TIME_ZONE = "Europe/Bucharest";
+    let TIME_ZONE = "UTC";
 
     const STAGE_COLORS = [
         "#a78bfa",
@@ -87,7 +86,8 @@ const Schedule = (() => {
     // FESTIVAL TIME
     // =====================================
 
-    const festivalFormatter = new Intl.DateTimeFormat(
+    let festivalFormatter;
+    const buildFormatter = () => new Intl.DateTimeFormat(
         "en-GB",
         {
             timeZone: TIME_ZONE,
@@ -255,8 +255,8 @@ const Schedule = (() => {
                 toPayload: item => ({
                     artist_id: item.artistId,
                     stage_id: item.stageId,
-                    start_time: new Date(item.startAt).toISOString(),
-                    end_time: new Date(item.endAt).toISOString(),
+                    start_time: festivalISO(item.startAt),
+                    end_time: festivalISO(item.endAt),
                     description: item.description || null,
                     status: item.apiStatus || "PUBLISHED"
                 }),
@@ -275,28 +275,14 @@ const Schedule = (() => {
     // ARTISTS AND STAGES
     // =====================================
 
-    function getArtists() {
+    function getArtists() { return apiArtists; }
+    function getStages() { return apiStages; }
 
-        if (typeof Artists === "undefined") {
-            return [];
-        }
-
-        const loaded = Artists.getArtists();
-        return loaded.length ? loaded : apiArtists;
-
-    }
-
-    function getStages() {
-
-        if (typeof FestivalMap === "undefined") {
-            return [];
-        }
-
-        const loaded = FestivalMap.getLocations().filter(
-            location => location.category === "stage"
-        );
-        return loaded.length ? loaded : apiStages;
-
+    function festivalISO(timestamp) {
+        const p = festivalParts(timestamp);
+        const offset = new Intl.DateTimeFormat("en-GB", {timeZone:TIME_ZONE,timeZoneName:"longOffset"})
+            .formatToParts(timestamp).find(part => part.type === "timeZoneName").value.slice(3) || "+00:00";
+        return festivalDate(timestamp) + "T" + festivalTime(timestamp) + ":" + p.second + offset;
     }
 
     function getPublishedStages() {
@@ -342,6 +328,10 @@ const Schedule = (() => {
     }
 
     function isPublishedPerformance(performance) {
+        return performance.apiStatus === "PUBLISHED" && hasActiveReferences(performance);
+    }
+
+    function hasActiveReferences(performance) {
 
         const artist = getArtist(performance.artistId);
 
@@ -441,7 +431,7 @@ const Schedule = (() => {
     // =====================================
 
     function getStatus(performance) {
-
+        if (performance.apiStatus === "DRAFT") return {label:"Draft", className:"upcoming"};
         if (!isPublishedPerformance(performance)) {
 
             return {
@@ -792,10 +782,16 @@ const Schedule = (() => {
                     </div>
 
                 </div>
+                    <label class="schedule-field" for="schedule-status">Publication
+                        <select id="schedule-status">
+                            <option value="PUBLISHED">Published</option>
+                            <option value="DRAFT">Draft</option>
+                        </select>
+                    </label>
 
                 <p class="schedule-form-hint">
 
-                    Festival time: Europe/Bucharest.
+                    Festival time · <span class="festival-timezone"></span>
 
                     For performances ending after midnight,
                     select the following date as the end date.
@@ -1620,6 +1616,7 @@ const Schedule = (() => {
 
         el("schedule-form").reset();
 
+        el("schedule-status").value = performance?.apiStatus || "PUBLISHED";
         el("schedule-modal-title").textContent =
 
             performance
@@ -1702,7 +1699,7 @@ const Schedule = (() => {
 
         if (
             performance &&
-            !isPublishedPerformance(performance)
+            !hasActiveReferences(performance)
         ) {
 
             showError(
@@ -1791,9 +1788,12 @@ const Schedule = (() => {
     // SAVE PERFORMANCE
     // =====================================
 
-    async function savePerformance(event) {
-
+    function savePerformance(event) {
         event.preventDefault();
+        return submitOnce(event.currentTarget, savePerformanceOnce);
+    }
+
+    async function savePerformanceOnce() {
 
         clearError();
 
@@ -1885,7 +1885,8 @@ const Schedule = (() => {
         }
 
         const performance = {
-
+            ...existing,
+            apiStatus: el("schedule-status").value,
             id: editingId || generateId(),
 
             artistId,
@@ -1976,7 +1977,7 @@ const Schedule = (() => {
     // DELETE PERFORMANCE
     // =====================================
 
-    function deletePerformance(id) {
+    async function deletePerformance(id) {
 
         const performance = performances.find(
             item => item.id === id
@@ -2412,38 +2413,16 @@ const Schedule = (() => {
         syncDependencies
     );
 
-    window.addEventListener("storage", event => {
 
-        if (
-            event.key === STORAGE_KEY ||
-            event.key === null
-        ) {
-
-            performances = loadPerformances();
-
-            syncDependencies();
-
-        }
-
-        if (
-            event.key === "revolution_artists_v1" ||
-            event.key === "revolution_festival_locations_v1"
-        ) {
-
-            // Allow existing module storage listeners
-            // to update their data first.
-
-            setTimeout(syncDependencies, 0);
-
-        }
-
-    });
 
     // =====================================
     // MODULE INITIALIZATION
     // =====================================
 
     async function init() {
+        const festival = await HackstageAPI.get("/api/v1/festivals/active");
+        TIME_ZONE = festival.timezone;
+        festivalFormatter = buildFormatter();
 
         if (!section) {
 
@@ -2459,17 +2438,18 @@ const Schedule = (() => {
             const [artistRows, stageRows, performanceRows] = await Promise.all([
                 window.HackstageAPI.getAll("/api/v1/admin/artists"),
                 window.HackstageAPI.getAll("/api/v1/stages"),
-                window.HackstageAPI.getAll("/api/v1/admin/schedule/events")
+                window.HackstageAPI.getAll("/api/v1/admin/schedule/events", {festival_id:festival.id})
             ]);
-            apiArtists = artistRows;
-            apiStages = stageRows.map(row => ({
+            apiArtists = artistRows.filter(row => row.is_active);
+            document.querySelectorAll(".festival-timezone").forEach(el => el.textContent = TIME_ZONE);
+            apiStages = stageRows.filter(row => row.festival_id === festival.id).map(row => ({
                 ...row,
                 category: "stage",
                 lat: Number(row.latitude),
                 lng: Number(row.longitude),
                 status: row.is_active ? "active" : "inactive"
             }));
-            performances = performanceRows.filter(row => row.status !== "CANCELLED").map(fromApiPerformance);
+            performances = performanceRows.filter(row => row.festival_id === festival.id && row.status !== "CANCELLED").map(fromApiPerformance);
             section.hidden = false;
             renderAll();
         } catch (error) {
@@ -2536,85 +2516,4 @@ const Schedule = (() => {
     ).href;
 
     document.head.appendChild(stylesheet);
-
-    function connectScheduleModule() {
-
-        if (typeof navigateTo !== "function") {
-
-            console.error(
-                "Schedule: dashboard navigation unavailable."
-            );
-
-            return;
-
-        }
-
-        const originalNavigateTo = navigateTo;
-
-        navigateTo = function (pageName) {
-
-            Schedule.deactivate();
-
-            originalNavigateTo(pageName);
-
-            if (pageName === "schedule") {
-
-                document.getElementById(
-                    "module-content"
-                ).hidden = true;
-
-                Schedule.init();
-
-            }
-
-            Schedule.updateOverview();
-
-        };
-
-        Schedule.updateOverview();
-
-        if (window.location.hash === "#schedule") {
-
-            navigateTo("schedule");
-
-        }
-
-        // Refresh live and upcoming status every 15 seconds.
-
-        setInterval(
-            Schedule.refreshStatuses,
-            15000
-        );
-
-        document.addEventListener(
-            "visibilitychange",
-            () => {
-
-                if (!document.hidden) {
-                    Schedule.refreshStatuses();
-                }
-
-            }
-        );
-
-    }
-
-    if (document.readyState === "loading") {
-
-        document.addEventListener(
-
-            "DOMContentLoaded",
-
-            connectScheduleModule,
-
-            { once: true }
-
-        );
-
-    } else {
-
-        connectScheduleModule();
-
-    }
-
 })();

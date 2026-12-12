@@ -1,5 +1,8 @@
 """FastAPI application entry point."""
 
+import asyncio
+from contextlib import asynccontextmanager
+
 from fastapi import FastAPI, Request
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.exceptions import RequestValidationError
@@ -16,6 +19,24 @@ from app.routers.features import router as features_router
 from app.routers.social import router as social_router
 from app.routers.friends import router as friends_router
 from app.routers.lineup import router as lineup_router
+from app.routers.notifications import router as notifications_router
+from app.services.notification_scheduler import notification_scheduler_loop
+
+
+@asynccontextmanager
+async def lifespan(_app: FastAPI):
+    task = None
+    if settings.notification_scheduler_enabled:
+        task = asyncio.create_task(notification_scheduler_loop(), name="hackstage-notification-scheduler")
+    try:
+        yield
+    finally:
+        if task is not None:
+            task.cancel()
+            try:
+                await task
+            except asyncio.CancelledError:
+                pass
 
 app = FastAPI(
     title="HACKSTAGE API",
@@ -25,11 +46,16 @@ app = FastAPI(
     docs_url="/docs" if settings.app_env.lower() == "development" else None,
     redoc_url="/redoc" if settings.app_env.lower() == "development" else None,
     openapi_url="/openapi.json" if settings.app_env.lower() == "development" else None,
+    lifespan=lifespan,
 )
 
 app.add_middleware(
     CORSMiddleware,
-    allow_origins=settings.cors_origins,
+    allow_origins=[
+        "http://localhost:5500",
+        "http://127.0.0.1:5500",
+        "http://192.168.82.187:5500",
+    ],
     allow_credentials=True,
     allow_methods=["*"],
     allow_headers=["*"],
@@ -81,3 +107,4 @@ app.include_router(features_router, prefix=settings.api_v1_prefix)
 app.include_router(social_router, prefix=settings.api_v1_prefix)
 app.include_router(friends_router, prefix=settings.api_v1_prefix)
 app.include_router(lineup_router, prefix=settings.api_v1_prefix)
+app.include_router(notifications_router, prefix=settings.api_v1_prefix)
