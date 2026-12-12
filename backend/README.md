@@ -100,7 +100,7 @@ alembic upgrade head
 alembic downgrade -1
 ```
 
-`alembic current`, `upgrade` și `downgrade` au nevoie de un server MySQL accesibil. Migrația `20261212_01` creează tabelele `users` și `refresh_sessions`. Verifică manual orice migrație autogenerată înainte de aplicare.
+`alembic current`, `upgrade` și `downgrade` au nevoie de un server MySQL accesibil. Migrațiile curente creează autentificarea, locațiile, restaurantele, meniurile și tabelele de tip marker (`stages`, `bars`, `toilets`, `medical_points`, `entrances`, `parking_areas`, `info_points`, `other_locations`). Verifică manual orice migrație autogenerată înainte de aplicare.
 
 ## Autentificare și utilizatori
 

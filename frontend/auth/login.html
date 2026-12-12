@@ -9,7 +9,7 @@
 
     <meta name="theme-color" content="#07040d">
 
-    <title>Login — REVOLUTION</title>
+    <title>Login — HACKSTAGE</title>
 
     <link rel="preconnect" href="https://fonts.googleapis.com">
 
@@ -25,6 +25,7 @@
     <script src="https://unpkg.com/lucide@0.468.0/dist/umd/lucide.min.js"
             defer></script>
 
+    <script src="../config.js" defer></script>
     <script src="auth.js" defer></script>
 </head>
 
@@ -50,9 +51,7 @@
 
             <span class="navbar-label">ACCOUNT</span>
 
-            <a href="register.html" class="nav-link">
-                Register
-            </a>
+            <span class="navbar-label">SECURE ACCESS</span>
 
         </header>
 
@@ -81,14 +80,14 @@
                     <h1>Welcome back<span>.</span></h1>
 
                     <p>
-                        Your festival experience awaits.
+                        Sign in to your festival account.
                     </p>
 
                 </div>
 
                 <form id="login-form"
                       class="auth-form"
-                      action="/api/auth/login"
+                      action="/api/v1/auth/login"
                       method="POST">
 
                     <div class="form-group">
@@ -154,21 +153,6 @@
 
                     </div>
 
-                    <div class="form-options">
-
-                        <label class="checkbox-label">
-
-                            <input
-                                type="checkbox"
-                                name="remember"
-                            >
-
-                            <span>Remember me</span>
-
-                        </label>
-
-                    </div>
-
                     <div id="form-message"
                          class="form-message"
                          role="status"
@@ -188,23 +172,6 @@
                     </button>
 
                 </form>
-
-                <div class="divider">
-
-                    <span></span>
-                    <p>NEW HERE?</p>
-                    <span></span>
-
-                </div>
-
-                <a href="register.html"
-                   class="secondary-button">
-
-                    Create an account
-
-                    <i data-lucide="arrow-up-right"></i>
-
-                </a>
 
             </section>
 

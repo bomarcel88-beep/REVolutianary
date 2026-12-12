@@ -16,7 +16,10 @@ from app.core.database import get_db
 from app.core.rate_limit import login_rate_limiter
 from app.core.security import create_access_token, hash_password, verify_password
 from app.main import app
-from app.models import RefreshSession, User, UserRole
+from app.models import (
+    Bar, Entrance, InfoPoint, Location, MedicalPoint, MenuItem, OtherLocation,
+    ParkingArea, RefreshSession, Restaurant, Stage, Toilet, User, UserRole,
+)
 from app.models.user import utc_now_naive
 from app.services.auth_service import create_admin_account
 
@@ -124,7 +127,7 @@ def test_auth_errors_follow_api_envelope_without_echoing_passwords(auth_client) 
     assert "do-not-echo-this-password" not in response.text
 
 
-def test_disabled_and_admin_accounts_cannot_use_user_login(auth_client) -> None:
+def test_unified_login_accepts_admin_but_rejects_disabled_account(auth_client) -> None:
     client, sessions = auth_client
     add_user(sessions, email="disabled@example.com", active=False)
     add_user(
@@ -141,8 +144,11 @@ def test_disabled_and_admin_accounts_cannot_use_user_login(auth_client) -> None:
         "/api/v1/auth/login", json={"email": "admin@example.com", "password": ADMIN_PASSWORD}
     )
 
-    assert disabled.status_code == admin.status_code == 401
-    assert disabled.json() == admin.json()
+    assert disabled.status_code == 401
+    assert admin.status_code == 200
+    assert admin.json()["user"]["role"] == "ADMIN"
+    admin_refresh = client.post("/api/v1/admin/auth/refresh", json={"refresh_token": admin.json()["refresh_token"]})
+    assert admin_refresh.status_code == 200
 
 
 def test_admin_login_is_separate_and_rejects_user_accounts(auth_client) -> None:
@@ -383,6 +389,12 @@ def test_openapi_publishes_authentication_routes_without_register(auth_client) -
     assert "/api/v1/admin/auth/login" in paths
     assert "/api/v1/admin/auth/me" in paths
     assert "/api/v1/auth/register" not in paths
+    assert set(paths["/api/v1/locations"]) == {"get", "post"}
+    assert set(paths["/api/v1/locations/{location_id}"]) == {"get", "patch", "delete"}
+    assert set(paths["/api/v1/restaurants"]) == {"get", "post"}
+    assert set(paths["/api/v1/restaurants/{restaurant_id}"]) == {"get", "patch", "delete"}
+    assert set(paths["/api/v1/restaurants/{restaurant_id}/menu"]) == {"get", "post"}
+    assert set(paths["/api/v1/menu-items/{item_id}"]) == {"patch", "delete"}
 
 
 def test_controlled_admin_creation_normalizes_email_and_rejects_duplicates(auth_client) -> None:
@@ -424,3 +436,127 @@ def test_admin_cli_uses_hidden_password_prompt(auth_client, monkeypatch, capsys)
     assert result == 0
     assert "cli-admin@example.com" in output
     assert "cli-secure-password" not in output
+
+
+def test_location_crud_is_role_protected_and_soft_deletes(auth_client) -> None:
+    client, sessions = auth_client
+    admin = add_user(sessions, email="admin@example.com", role=UserRole.ADMIN, password_hash=ADMIN_PASSWORD_HASH)
+    add_user(sessions)
+    admin_token = login(client, "/api/v1/auth/login", admin.email, ADMIN_PASSWORD)["access_token"]
+    user_token = login(client, "/api/v1/auth/login", "user@example.com", USER_PASSWORD)["access_token"]
+    admin_headers = {"Authorization": f"Bearer {admin_token}"}
+    user_headers = {"Authorization": f"Bearer {user_token}"}
+
+    created = client.post("/api/v1/locations", headers=admin_headers, json={
+        "name": "North Gate", "category": "ENTRANCE", "latitude": 44.42,
+        "longitude": 26.10, "icon": "door-open", "icon_color": "#34d399",
+        "is_active": True, "metadata": {"gate": "north"}
+    })
+    assert created.status_code == 201, created.text
+    location_id = created.json()["data"]["id"]
+    assert client.get("/api/v1/locations", headers=user_headers).json()["data"]["total"] == 1
+    assert client.get(f"/api/v1/locations/{location_id}", headers=user_headers).status_code == 200
+    assert client.patch(f"/api/v1/locations/{location_id}", headers=admin_headers, json={"name": "North Entrance"}).json()["data"]["name"] == "North Entrance"
+    assert client.patch(f"/api/v1/locations/{location_id}", headers=user_headers, json={"name": "Nope"}).status_code == 403
+    assert client.patch(f"/api/v1/locations/{location_id}", headers=admin_headers, json={"latitude": 100}).status_code == 422
+    assert client.delete(f"/api/v1/locations/{location_id}", headers=admin_headers).status_code == 204
+    assert client.get("/api/v1/locations", headers=user_headers).json()["data"]["total"] == 0
+    with sessions() as db:
+        row = db.get(Location, __import__("uuid").UUID(location_id))
+        assert row is not None and not row.is_active
+
+
+def test_restaurant_menu_transaction_relationship_and_soft_delete(auth_client) -> None:
+    client, sessions = auth_client
+    admin = add_user(sessions, email="admin@example.com", role=UserRole.ADMIN, password_hash=ADMIN_PASSWORD_HASH)
+    add_user(sessions)
+    admin_token = login(client, "/api/v1/auth/login", admin.email, ADMIN_PASSWORD)["access_token"]
+    user_token = login(client, "/api/v1/auth/login", "user@example.com", USER_PASSWORD)["access_token"]
+    admin_headers = {"Authorization": f"Bearer {admin_token}"}
+    user_headers = {"Authorization": f"Bearer {user_token}"}
+    created = client.post("/api/v1/restaurants", headers=admin_headers, json={
+        "name": "Green Fork", "description": "Fresh food", "category": "RESTAURANT",
+        "latitude": 44.42, "longitude": 26.10, "icon": "utensils", "icon_color": "#fb923c",
+        "is_active": True, "metadata": {}, "restaurant_description": "Seasonal menu",
+        "price_range": "$$", "opening_hours": {"monday": "12:00-20:00"}
+    })
+    assert created.status_code == 201, created.text
+    restaurant = created.json()["data"]
+    assert client.get("/api/v1/restaurants", headers=user_headers).json()["data"]["total"] == 1
+    assert client.get(f"/api/v1/restaurants/{restaurant['id']}", headers=user_headers).status_code == 200
+    updated = client.patch(f"/api/v1/restaurants/{restaurant['id']}", headers=admin_headers,
+                           json={"restaurant_description": "Updated seasonal menu", "name": "Green Fork Bistro"})
+    assert updated.status_code == 200 and updated.json()["data"]["name"] == "Green Fork Bistro"
+    item = client.post(f"/api/v1/restaurants/{restaurant['id']}/menu", headers=admin_headers,
+                       json={"name": "Lentil bowl", "price": "12.50", "is_available": True})
+    assert item.status_code == 201, item.text
+    menu = client.get(f"/api/v1/restaurants/{restaurant['id']}/menu", headers=user_headers)
+    assert menu.json()["data"]["items"][0]["price"] == "12.50"
+    item_id = item.json()["data"]["id"]
+    changed_item = client.patch(f"/api/v1/menu-items/{item_id}", headers=admin_headers,
+                                json={"name": "Lentil bowl XL", "price": "14.00"})
+    assert changed_item.status_code == 200 and changed_item.json()["data"]["price"] == "14.00"
+    assert client.delete(f"/api/v1/menu-items/{item_id}", headers=admin_headers).status_code == 204
+    assert client.get(f"/api/v1/restaurants/{restaurant['id']}/menu", headers=user_headers).json()["data"]["total"] == 0
+    assert client.delete(f"/api/v1/restaurants/{restaurant['id']}", headers=admin_headers).status_code == 204
+    with sessions() as db:
+        saved = db.get(Restaurant, __import__("uuid").UUID(restaurant["id"]))
+        saved_item = db.get(MenuItem, __import__("uuid").UUID(item_id))
+        assert saved is not None and saved.location is not None and not saved.location.is_active
+        assert saved_item is not None and not saved_item.is_available
+
+
+@pytest.mark.parametrize(
+    ("category", "model"),
+    [
+        ("STAGE", Stage),
+        ("BAR", Bar),
+        ("TOILET", Toilet),
+        ("MEDICAL", MedicalPoint),
+        ("ENTRANCE", Entrance),
+        ("PARKING", ParkingArea),
+        ("INFO_POINT", InfoPoint),
+        ("OTHER", OtherLocation),
+    ],
+)
+def test_location_crud_synchronizes_category_tables(auth_client, category, model) -> None:
+    client, sessions = auth_client
+    admin = add_user(sessions, email="admin@example.com", role=UserRole.ADMIN, password_hash=ADMIN_PASSWORD_HASH)
+    token = login(client, "/api/v1/auth/login", admin.email, ADMIN_PASSWORD)["access_token"]
+    headers = {"Authorization": f"Bearer {token}"}
+    created = client.post("/api/v1/locations", headers=headers, json={
+        "name": f"Test {category}", "category": category, "latitude": 44.42,
+        "longitude": 26.10, "icon": "map-pin", "icon_color": "#a78bfa",
+        "is_active": True, "metadata": {}
+    })
+    assert created.status_code == 201, created.text
+    location_id = __import__("uuid").UUID(created.json()["data"]["id"])
+    with sessions() as db:
+        assert db.get(model, location_id) is not None
+
+    changed = client.patch(f"/api/v1/locations/{location_id}", headers=headers, json={"category": "OTHER" if category != "OTHER" else "STAGE"})
+    assert changed.status_code == 200
+    target_model = OtherLocation if category != "OTHER" else Stage
+    with sessions() as db:
+        assert db.get(model, location_id) is None
+        assert db.get(target_model, location_id) is not None
+
+    assert client.delete(f"/api/v1/locations/{location_id}", headers=headers).status_code == 204
+    with sessions() as db:
+        assert db.get(target_model, location_id) is not None
+
+
+def test_generic_restaurant_marker_also_creates_restaurant_record(auth_client) -> None:
+    client, sessions = auth_client
+    admin = add_user(sessions, email="admin@example.com", role=UserRole.ADMIN, password_hash=ADMIN_PASSWORD_HASH)
+    token = login(client, "/api/v1/auth/login", admin.email, ADMIN_PASSWORD)["access_token"]
+    response = client.post("/api/v1/locations", headers={"Authorization": f"Bearer {token}"}, json={
+        "name": "Marker Restaurant", "category": "RESTAURANT", "latitude": 44.42,
+        "longitude": 26.10, "icon": "utensils", "icon_color": "#fb923c",
+        "is_active": True, "metadata": {}
+    })
+    assert response.status_code == 201, response.text
+    location_id = response.json()["data"]["id"]
+    with sessions() as db:
+        restaurant = db.scalar(select(Restaurant).where(Restaurant.location_id == __import__("uuid").UUID(location_id)))
+        assert restaurant is not None

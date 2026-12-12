@@ -519,16 +519,22 @@ document.addEventListener("keydown", event => {
 // LOGOUT
 
 document.getElementById("logout-button")
-    .addEventListener("click", () => {
-
-        showToast("Admin authentication is not connected yet.");
-
+    .addEventListener("click", async () => {
+        try { await window.AuthManager.logout(); }
+        finally { window.location.assign("/auth/login.html"); }
     });
 
 // INITIALIZE
 
-refreshIcons();
+async function startAdminDashboard() {
+    try {
+        await window.AuthManager.ensureSession("ADMIN");
+        refreshIcons();
+        navigateTo(window.location.hash.slice(1) || "overview");
+    } catch (error) {
+        if (error.user) window.AuthManager.redirectForRole(error.user.role);
+        else window.location.replace("/auth/login.html");
+    }
+}
 
-navigateTo(
-    window.location.hash.slice(1) || "overview"
-);
+startAdminDashboard();

@@ -105,6 +105,57 @@ The `role` value is `USER` for the user portal and `ADMIN` for the administrator
 
 These token and current-user bodies are explicit authentication response shapes; other API operations continue to use the standard response envelope below.
 
+### Unified frontend login
+
+`POST /api/v1/auth/login` accepts valid credentials for either role and returns the role from the database. The frontend routes `ADMIN` to `/admin/index.html` and `USER` to `/app/dashboard.html`. The refresh and current-user endpoints remain role-specific: `/api/v1/admin/auth/refresh`, `/api/v1/admin/auth/me` for administrators and `/api/v1/auth/refresh`, `/api/v1/auth/me` for participants. Authorization is enforced by the backend on every protected endpoint.
+
+## 2.1 Locations, restaurants and menus
+
+Location categories are `STAGE`, `RESTAURANT`, `BAR`, `TOILET`, `MEDICAL`, `ENTRANCE`, `PARKING`, `INFO_POINT` and `OTHER`. A restaurant is a one-to-one extension of its `Location`; it is created in the same transaction. Coordinates are decimal latitude/longitude values (latitude -85..85, longitude -180..180). `metadata` and `opening_hours` are JSON objects. Monetary menu prices use decimal strings and SQL `DECIMAL(10,2)`.
+
+| Method | Endpoint | Access | Behavior |
+|---|---|---|---|
+| GET | `/api/v1/locations` | USER, ADMIN | Paginated; supports `page`, `limit`, `category`, `is_active`, `search`. USER sees active rows only. |
+| GET | `/api/v1/locations/{location_id}` | USER, ADMIN | Location details; USER can read active rows only. |
+| POST | `/api/v1/locations` | ADMIN | Create a map location. |
+| PATCH | `/api/v1/locations/{location_id}` | ADMIN | Update supplied location fields. |
+| DELETE | `/api/v1/locations/{location_id}` | ADMIN | Soft delete by setting `is_active=false`; linked records remain. |
+| GET | `/api/v1/restaurants` | USER, ADMIN | Paginated; supports `page`, `limit`, `is_active`, `search`. USER sees active rows only. |
+| GET | `/api/v1/restaurants/{restaurant_id}` | USER, ADMIN | Restaurant and linked location details. |
+| POST | `/api/v1/restaurants` | ADMIN | Create both location and restaurant transactionally. |
+| PATCH | `/api/v1/restaurants/{restaurant_id}` | ADMIN | Update restaurant and linked location fields. |
+| DELETE | `/api/v1/restaurants/{restaurant_id}` | ADMIN | Soft delete restaurant and linked location. |
+| GET | `/api/v1/restaurants/{restaurant_id}/menu` | USER, ADMIN | Paginated; USER sees available products; ADMIN can pass `is_available` to filter. |
+| POST | `/api/v1/restaurants/{restaurant_id}/menu` | ADMIN | Create a menu item. |
+| PATCH | `/api/v1/menu-items/{item_id}` | ADMIN | Update item fields or availability. |
+| DELETE | `/api/v1/menu-items/{item_id}` | ADMIN | Soft delete by setting `is_available=false`. |
+
+Location create/update request fields: `name`, `description`, `category`, `latitude`, `longitude`, `icon`, `icon_color`, `is_active`, `metadata`. Restaurant create uses those location fields plus `restaurant_description`, `image_url`, `price_range`, `opening_hours`; category is always `RESTAURANT`. Restaurant responses include `id`, `location_id`, `name`, `description`, `category`, `latitude`, `longitude`, `icon`, `icon_color`, `is_active`, `restaurant_description`, `image_url`, `price_range`, `opening_hours`, `created_at`, `updated_at`. Menu item fields are `name`, `description`, `price`, and `is_available`; responses also include `id`, `restaurant_id`, `created_at`, `updated_at`.
+
+### Marker category tables
+
+Every marker has a shared row in `locations` for its map fields and a matching category row. The existing CRUD endpoints above create and update both rows in one transaction. Category changes move the association to the new category table; soft deletes preserve both rows. Restaurant markers use the existing `restaurants` table, which also holds restaurant-specific details. A restaurant created through `POST /locations` receives an empty restaurant detail row; `POST /restaurants` creates the marker and restaurant details together.
+
+| Category | Category table |
+|---|---|
+| `STAGE` | `stages` |
+| `RESTAURANT` | `restaurants` |
+| `BAR` | `bars` |
+| `TOILET` | `toilets` |
+| `MEDICAL` | `medical_points` |
+| `ENTRANCE` | `entrances` |
+| `PARKING` | `parking_areas` |
+| `INFO_POINT` | `info_points` |
+| `OTHER` | `other_locations` |
+
+The category tables use `location_id` as a primary key and foreign key to `locations.id`, plus UTC `created_at` and `updated_at`. Shared map fields remain in `locations`; these tables establish a one-to-one typed record and can hold type-specific fields when those are defined. No new category-specific HTTP paths are added: the established `/locations` and `/restaurants` CRUD paths are the single source for the Admin editor and map viewer.
+
+List responses use the standard envelope with `data.items`, `data.total`, `data.page`, `data.limit`, and `data.total_pages`. Successful create returns HTTP 201; soft delete returns HTTP 204. Invalid input returns HTTP 422; missing or inaccessible records return HTTP 404; unauthorized and forbidden writes return HTTP 401 and 403.
+
+### MySQL behavior and compatibility
+
+The module uses InnoDB tables, UTF8MB4, UUIDs stored using the existing 16-byte binary strategy, foreign keys without cascading deletes, a unique constraint on `restaurants.location_id`, and indexes for active/category and relationship filters. MySQL JSON columns store `metadata` and `opening_hours`; the Python Location attribute is named `extra_data` because SQLAlchemy reserves `metadata`, while the API field remains `metadata`. MySQL `DATETIME` values are written as naive UTC wall time, consistent with the authentication tables. Pagination uses SQL `OFFSET/LIMIT`; operations that span multiple rows commit or roll back as a transaction. Deletes preserve data by marking records inactive/unavailable.
+
 \# 3. PARTICIPANTS — `/participants`
 
 

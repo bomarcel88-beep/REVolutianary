@@ -89,7 +89,7 @@ def authenticate(
     *,
     email: str,
     password: str,
-    required_role: UserRole,
+    required_role: UserRole | None,
 ) -> AuthTokenResponse:
     """Validate credentials and issue a new refresh session for the expected portal."""
     normalized_email = normalize_email(email)
@@ -99,7 +99,7 @@ def authenticate(
         raise AuthenticationFailed
 
     password_ok = verify_password(password, user.password_hash)
-    if not password_ok or not user.is_active or user.role is not required_role:
+    if not password_ok or not user.is_active or (required_role is not None and user.role is not required_role):
         raise AuthenticationFailed
 
     refresh_token = _new_refresh_token()

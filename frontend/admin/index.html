@@ -727,17 +727,12 @@
                     </article>
 
                     <article class="map-stat">
-
                         <div class="map-stat-icon pink">
-
-                            <i data-lucide="gamepad-2"></i>
-
+                            <i data-lucide="map-pin"></i>
                         </div>
 
                         <div>
-
-                            <span>Entertainment</span>
-
+                            <span>Other</span>
                             <strong id="map-fun-count">0</strong>
 
                         </div>
@@ -785,14 +780,9 @@
 
                         </button>
 
-                        <button class="map-filter"
-                                data-category="entertainment">
-
-                            <i data-lucide="gamepad-2"></i>
-
-                            Entertainment
-
-                        </button>
+                        <button class="map-filter" data-category="parking">Parking</button>
+                        <button class="map-filter" data-category="info_point">Info</button>
+                        <button class="map-filter" data-category="other">Other</button>
 
                         <button class="map-filter"
                                 data-category="bar">
@@ -825,6 +815,9 @@
                         Add location
 
                     </button>
+                    <button class="secondary-button" id="import-legacy-locations" hidden>
+                        Import browser locations
+                    </button>
 
                 </div>
 
@@ -835,9 +828,7 @@
                     <div class="map-status">
 
                         <span class="map-status-dot"></span>
-
-                        Festival area · Demo
-
+                        Festival map · Live data
                     </div>
 
                     <div class="map-floating-controls">
@@ -882,33 +873,15 @@
 
                 <div class="map-legend">
 
-                    <span style="--legend-color:#a78bfa">
-                        Stages
-                    </span>
-
-                    <span style="--legend-color:#fb923c">
-                        Restaurants
-                    </span>
-
-                    <span style="--legend-color:#60a5fa">
-                        Restrooms
-                    </span>
-
-                    <span style="--legend-color:#f472b6">
-                        Entertainment
-                    </span>
-
-                    <span style="--legend-color:#facc15">
-                        Bars
-                    </span>
-
-                    <span style="--legend-color:#f87171">
-                        Medical
-                    </span>
-
-                    <span style="--legend-color:#34d399">
-                        Entrances
-                    </span>
+                    <span style="--legend-color:#a78bfa">Stages</span>
+                    <span style="--legend-color:#fb923c">Restaurants</span>
+                    <span style="--legend-color:#60a5fa">Restrooms</span>
+                    <span style="--legend-color:#f472b6">Parking</span>
+                    <span style="--legend-color:#38bdf8">Info point</span>
+                    <span style="--legend-color:#cbd5e1">Other</span>
+                    <span style="--legend-color:#facc15">Bars</span>
+                    <span style="--legend-color:#f87171">Medical</span>
+                    <span style="--legend-color:#34d399">Entrances</span>
 
                 </div>
 
@@ -1062,33 +1035,15 @@
 
                 <select id="location-category" required>
 
-                    <option value="stage">
-                        Stage
-                    </option>
-
-                    <option value="restaurant">
-                        Restaurant
-                    </option>
-
-                    <option value="toilet">
-                        Restroom
-                    </option>
-
-                    <option value="entertainment">
-                        Entertainment
-                    </option>
-
-                    <option value="bar">
-                        Bar
-                    </option>
-
-                    <option value="medical">
-                        Medical point
-                    </option>
-
-                    <option value="entrance">
-                        Entrance
-                    </option>
+                    <option value="stage">Stage</option>
+                    <option value="restaurant">Restaurant</option>
+                    <option value="toilet">Restroom</option>
+                    <option value="parking">Parking</option>
+                    <option value="info_point">Info point</option>
+                    <option value="other">Other</option>
+                    <option value="bar">Bar</option>
+                    <option value="medical">Medical point</option>
+                    <option value="entrance">Entrance</option>
 
                 </select>
 
@@ -1160,6 +1115,47 @@
                 </select>
 
             </div>
+
+            <div class="map-coordinate-grid">
+                <div class="map-form-group">
+                    <label for="location-icon">Icon name</label>
+                    <input type="text" id="location-icon" maxlength="40" placeholder="map-pin">
+                </div>
+                <div class="map-form-group">
+                    <label for="location-icon-color">Marker color</label>
+                    <input type="color" id="location-icon-color" value="#a78bfa">
+                </div>
+            </div>
+
+            <section id="restaurant-fields" hidden>
+                <h3>Restaurant details</h3>
+                <div class="map-form-group">
+                    <label for="restaurant-description">Restaurant description</label>
+                    <textarea id="restaurant-description" rows="2" maxlength="1000"></textarea>
+                </div>
+                <div class="map-form-group">
+                    <label for="restaurant-image-url">Image URL</label>
+                    <input type="url" id="restaurant-image-url" maxlength="2048">
+                </div>
+                <div class="map-form-group">
+                    <label for="restaurant-price-range">Price range</label>
+                    <input type="text" id="restaurant-price-range" maxlength="30" placeholder="$–$$">
+                </div>
+                <div class="map-form-group">
+                    <label for="restaurant-opening-hours">Opening hours (JSON)</label>
+                    <textarea id="restaurant-opening-hours" rows="3" placeholder='{"monday":"12:00-22:00"}'></textarea>
+                </div>
+                <div id="menu-editor" hidden>
+                    <h3>Menu items</h3>
+                    <div id="menu-items-list"></div>
+                    <div class="map-coordinate-grid">
+                        <input type="text" id="menu-item-name" maxlength="120" placeholder="Item name">
+                        <input type="number" id="menu-item-price" min="0" step="0.01" placeholder="Price">
+                    </div>
+                    <textarea id="menu-item-description" rows="2" placeholder="Item description"></textarea>
+                    <button type="button" class="secondary-button" id="add-menu-item">Add menu item</button>
+                </div>
+            </section>
 
             <div class="map-modal-footer">
 
@@ -1235,8 +1231,8 @@
 
     </div>
 
-    <!-- MODULE SCRIPTS -->
-
+    <script src="../config.js"></script>
+    <script src="../auth/auth.js"></script>
     <script src="modules/festival-map/map.js"></script>
 
     <script src="modules/restaurants/restaurants.js"></script>
@@ -1246,5 +1242,4 @@
     <script src="script.js"></script>
 
 </body>
-
 </html>
