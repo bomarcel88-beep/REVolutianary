@@ -6,9 +6,9 @@
    
     const separateServer = port === "5500" || ["localhost", "127.0.0.1", "[::1]"].includes(hostname);
     if (window.location.hostname.endsWith(".up.railway.app")) {
-    window.HACKSTAGE_API_BASE_URL =
-        "https://revolutianary.up.railway.app";
-}
+        window.HACKSTAGE_API_BASE_URL =
+            "https://revolutianary.up.railway.app";
+    }
     const API_BASE = new URL(window.HACKSTAGE_API_BASE_URL ||
         (separateServer ? protocol + "//" + hostname + ":8000" : origin)).origin;
     function socketUrl(path) {

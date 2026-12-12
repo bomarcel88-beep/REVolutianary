@@ -1,1 +1,0 @@
-"""HACKSTAGE backend application package."""
