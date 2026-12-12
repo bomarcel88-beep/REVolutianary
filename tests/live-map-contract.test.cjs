@@ -7,6 +7,7 @@ const root = path.resolve(__dirname, "..");
 const live = fs.readFileSync(path.join(root, "frontend/live.js"), "utf8");
 const map = fs.readFileSync(path.join(root, "frontend/modules/map/map-live-friends.js"), "utf8");
 const toolbar = fs.readFileSync(path.join(root, "frontend/modules/map/map-compact.js"), "utf8");
+const mapPage = fs.readFileSync(path.join(root, "frontend/modules/map/map.html"), "utf8");
 
 test("Live GPS uses the single shared WebSocket transport", () => {
     assert.equal((live.match(/new WebSocket\(/g) || []).length, 1);
@@ -25,6 +26,30 @@ test("MapLibre friend marker updates reuse and remove keyed markers", () => {
     assert.match(map, /const markers = new Map\(\)/);
     assert.match(map, /markers\.get\(p\.user_id\)/);
     assert.match(map, /marker\.setLngLat/);
+    assert.doesNotMatch(map, /markerAnimations/);
     assert.match(map, /markers\.get\(userId\)\?\.remove\(\)/);
     assert.match(map, /friend\.location\.offline/);
+});
+
+test("Live Friends prefers one WebSocket snapshot source and reconciles event races", () => {
+    assert.match(map, /if \(!connected \|\| !send\(\{ type: "friends\.locations\.request" \}\)\)/);
+    assert.match(map, /friendEventVersions/);
+    assert.match(map, /offlineTimestamps/);
+    assert.match(map, /updatedAt <= offlineAt/);
+});
+
+test("GPS lifecycle requires a deliberate permission flow and prevents duplicate watchers", () => {
+    assert.match(map, /shareState === "REQUESTING_PERMISSION" \|\| shareState === "ACTIVE"/);
+    assert.match(map, /navigator\.geolocation\.getCurrentPosition/);
+    assert.match(map, /navigator\.geolocation\.watchPosition/);
+    assert.match(map, /navigator\.geolocation\.clearWatch/);
+    assert.match(map, /stopPending/);
+});
+
+test("Map toolbar reflects marker visibility and old map-only systems are not loaded", () => {
+    assert.match(toolbar, /RevLiveFriends\?\.isVisible/);
+    assert.match(mapPage, /map-live-friends\.js/);
+    for (const oldModule of ["map-friends.js", "map-friends-sync.js", "map-friends-demo.js", "map-ghost.js"]) {
+        assert.doesNotMatch(mapPage, new RegExp(oldModule.replaceAll(".", "\\.")));
+    }
 });

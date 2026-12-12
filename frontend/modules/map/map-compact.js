@@ -295,7 +295,7 @@
 
     function friendsVisible() {
 
-        return window.RevLiveFriends?.isSharing?.() === true;
+        return window.RevLiveFriends?.isVisible?.() === true;
     }
 
     function setText(id, value) {

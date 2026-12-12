@@ -5,13 +5,21 @@
 
     const markers = new Map();
     const people = new Map();
-    const markerAnimations = new Map();
+    const friendEventVersions = new Map();
+    const offlineTimestamps = new Map();
 
     let map = null;
+    let activePopup = null;
     let watchId = null;
     let sharing = false;
     let visible = true;
     let connected = false;
+    let shareState = "DISABLED";
+    let permissionRequest = 0;
+    let stopPending = false;
+    let eventVersion = 0;
+    let lastSent = 0;
+    const listeners = [];
 
     let panel, list, status, shareButton;
 
@@ -239,6 +247,13 @@
             !Number.isFinite(+p.longitude)
         ) return;
 
+        const offlineAt = offlineTimestamps.get(p.user_id);
+        const updatedAt = Date.parse(p.updated_at || "");
+        if (offlineAt && Number.isFinite(updatedAt) && updatedAt <= offlineAt) return;
+        if (offlineAt && Number.isFinite(updatedAt) && updatedAt > offlineAt) {
+            offlineTimestamps.delete(p.user_id);
+        }
+
         const previous = people.get(p.user_id);
         if (previous && Date.parse(p.updated_at) < Date.parse(previous.updated_at)) return;
 
@@ -276,39 +291,7 @@
                 markers.set(p.user_id, marker);
 
             } else {
-                const pending = markerAnimations.get(p.user_id);
-                if (pending) cancelAnimationFrame(pending);
-                const from = marker.getLngLat();
-
-                const to = {
-                    lng: +p.longitude,
-                    lat: +p.latitude
-                };
-
-                const started = performance.now();
-                const duration = 600;
-
-                const move = now => {
-                    if (markers.get(p.user_id) !== marker) return;
-
-                    const t = Math.min(
-                        1,
-                        (now - started) / duration
-                    );
-
-                    marker.setLngLat([
-                        from.lng + (to.lng - from.lng) * t,
-                        from.lat + (to.lat - from.lat) * t
-                    ]);
-
-                    if (t < 1) {
-                        markerAnimations.set(p.user_id, requestAnimationFrame(move));
-                    } else {
-                        markerAnimations.delete(p.user_id);
-                    }
-                };
-
-                markerAnimations.set(p.user_id, requestAnimationFrame(move));
+                marker.setLngLat([+p.longitude, +p.latitude]);
             }
         }
 
@@ -317,6 +300,7 @@
 
     function popup(p) {
         if (!p || !map || !window.maplibregl) return;
+        activePopup?.remove();
 
         const content = document.createElement("div");
 
@@ -336,7 +320,7 @@
             </div>
         `;
 
-        new maplibregl.Popup({
+        activePopup = new maplibregl.Popup({
             closeButton: true,
             offset: 24
         })
@@ -346,54 +330,67 @@
     }
 
     function remove(userId) {
-        const animation = markerAnimations.get(userId);
-        if (animation) cancelAnimationFrame(animation);
-        markerAnimations.delete(userId);
         markers.get(userId)?.remove();
         markers.delete(userId);
+        activePopup?.remove();
+        activePopup = null;
         people.delete(userId);
         render();
     }
 
-    async function snapshot() {
+    async function snapshotFallback() {
+        // HTTP is only a fallback when the shared socket is unavailable.
+        if (connected) return;
+        const requestedAt = eventVersion;
         try {
             const result = await api.get("/api/v1/friends/locations");
-            const keep = new Set();
-
-            for (const person of result.items || []) {
-                keep.add(person.user_id);
-                upsert(person);
-            }
-
-            for (const id of markers.keys()) {
-                if (!keep.has(id)) remove(id);
-            }
+            reconcile(result.data || result, requestedAt);
         } catch (error) {
             setStatus(error.message || "Could not load friend locations.");
         }
     }
 
     function requestSnapshot() {
-        if (!send({ type: "friends.locations.request" })) snapshot();
+        if (!connected || !send({ type: "friends.locations.request" })) {
+            snapshotFallback();
+            return;
+        }
+        snapshotRequestedAt = eventVersion;
+    }
+
+    let snapshotRequestedAt = 0;
+
+    function reconcile(payload, requestedAt) {
+        const keep = new Set();
+        for (const person of payload.items || []) {
+            const id = person.user_id;
+            keep.add(id);
+            if ((friendEventVersions.get(id) || 0) <= requestedAt) upsert(person);
+        }
+        for (const id of markers.keys()) {
+            if (!keep.has(id) && (friendEventVersions.get(id) || 0) <= requestedAt) remove(id);
+        }
     }
 
     function handleSocketEvent(message) {
         if (message.type === "friends.locations.snapshot") {
-            const keep = new Set();
-
-            for (const person of message.data.items || []) {
-                keep.add(person.user_id);
-                upsert(person);
-            }
-
-            for (const id of markers.keys()) {
-                if (!keep.has(id)) remove(id);
-            }
+            reconcile(message.data || {}, snapshotRequestedAt);
         } else if (message.type === "friend.location.update") {
+            markFriendEvent(message.data?.user_id);
             upsert(message.data);
         } else if (message.type === "friend.location.offline") {
+            markFriendEvent(message.data?.user_id);
+            offlineTimestamps.set(message.data.user_id,
+                Date.parse(message.data.updated_at) || Date.now());
             remove(message.data.user_id);
         } else if (message.type === "friends.friend_removed") {
+            const removedId = message.data?.user_id || message.data?.requester_id;
+            if (removedId) {
+                markFriendEvent(removedId);
+                offlineTimestamps.set(removedId,
+                    Date.parse(message.data.updated_at) || Date.now());
+                remove(removedId);
+            }
             requestSnapshot();
         } else if (message.type === "location.share.status") {
             if (message.data.error) setStatus(message.data.error);
@@ -404,7 +401,13 @@
         return window.HackstageLiveSocket?.send(message) === true;
     }
 
+    function markFriendEvent(userId) {
+        if (!userId) return;
+        friendEventVersions.set(userId, ++eventVersion);
+    }
+
     function startShare() {
+        if (shareState === "REQUESTING_PERMISSION" || shareState === "ACTIVE") return;
         if (!navigator.geolocation) {
             setStatus("Geolocation is unavailable in this browser.");
             return;
@@ -415,14 +418,21 @@
             return;
         }
 
+        shareState = "REQUESTING_PERMISSION";
+        const request = ++permissionRequest;
+        shareButton.disabled = true;
         setStatus("Requesting location permission…");
 
         navigator.geolocation.getCurrentPosition(position => {
+            if (request !== permissionRequest || shareState !== "REQUESTING_PERMISSION") return;
             sharing = true;
+            shareState = "ACTIVE";
+            stopPending = false;
+            shareButton.disabled = false;
             shareButton.textContent = "Disable Live Location";
             setStatus("Live location sharing is on");
             send({ type: "location.share.start" });
-            setTimeout(() => sendPosition(position), 50);
+            sendPosition(position);
             watchId = navigator.geolocation.watchPosition(
                 sendPosition,
                 error => {
@@ -434,16 +444,24 @@
                 { enableHighAccuracy: true, maximumAge: 5000, timeout: 15000 }
             );
         }, error => {
+            if (request !== permissionRequest) return;
+            shareState = "DISABLED";
+            shareButton.disabled = false;
             setStatus(error.code === 1
                 ? "Location permission denied"
                 : "Location unavailable");
         }, { enableHighAccuracy: true, maximumAge: 5000, timeout: 15000 });
     }
 
-    let lastSent = 0;
-
     function sendPosition(position) {
         if (!sharing || !connected) return;
+
+        const latitude = position?.coords?.latitude;
+        const longitude = position?.coords?.longitude;
+        const accuracy = position?.coords?.accuracy;
+        if (!Number.isFinite(latitude) || latitude < -90 || latitude > 90 ||
+            !Number.isFinite(longitude) || longitude < -180 || longitude > 180 ||
+            !Number.isFinite(accuracy) || accuracy < 0) return;
 
         const now = Date.now();
         if (now - lastSent < 3000) return;
@@ -458,12 +476,21 @@
     }
 
     function stopShare() {
+        const wasSharing = sharing;
+        permissionRequest++;
         if (watchId !== null) navigator.geolocation.clearWatch(watchId);
         watchId = null;
         sharing = false;
+        shareState = "DISABLED";
+        if (wasSharing && !connected) stopPending = true;
 
-        if (shareButton) shareButton.textContent = "Enable Live Location";
-        send({ type: "location.share.stop" });
+        if (shareButton) {
+            shareButton.disabled = false;
+            shareButton.textContent = "Enable Live Location";
+        }
+        if (connected && wasSharing) {
+            stopPending = !send({ type: "location.share.stop" });
+        }
         setStatus(connected ? "Connected · sharing is off" : "Disconnected");
     }
 
@@ -474,26 +501,40 @@
         }
     }
 
+    function listen(type, handler) {
+        window.addEventListener(type, handler);
+        listeners.push([type, handler]);
+    }
+
+    function onSocketStatus(event) {
+        connected = event.detail?.connected === true;
+        if (connected) {
+            setStatus(sharing ? "Sharing your live location" : "Connected · sharing is off");
+            if (sharing) send({ type: "location.share.start" });
+            else if (stopPending) {
+                stopPending = !send({ type: "location.share.stop" });
+            }
+            requestSnapshot();
+        } else {
+            setStatus("Connection lost · reconnecting");
+        }
+    }
+
+    function onLiveEvent(event) {
+        handleSocketEvent(event.detail || {});
+    }
+
     function initialize() {
         if (map) return;
         ui();
         map = window.RevFestivalMap?.getMap();
         if (!map) return;
 
-        window.addEventListener("festival:socket-status", event => {
-            connected = event.detail?.connected === true;
-            if (connected) {
-                setStatus(sharing ? "Sharing your live location" : "Connected · sharing is off");
-                if (sharing) send({ type: "location.share.start" });
-                requestSnapshot();
-            } else {
-                setStatus("Connection lost · reconnecting");
-            }
-        });
-        window.addEventListener("festival:live", event => handleSocketEvent(event.detail || {}));
-        window.addEventListener("festival:sync", snapshot);
-        window.addEventListener("festival:logout", cleanup);
-        window.addEventListener("pagehide", onPageHide);
+        listen("festival:socket-status", onSocketStatus);
+        listen("festival:live", onLiveEvent);
+        listen("festival:sync", requestSnapshot);
+        listen("festival:logout", cleanup);
+        listen("pagehide", onPageHide);
 
         connected = window.HackstageLiveSocket?.isConnected() === true;
         if (connected) {
@@ -504,6 +545,8 @@
     function cleanup() {
         stopShare();
         clearMapState();
+        for (const [type, handler] of listeners) window.removeEventListener(type, handler);
+        listeners.length = 0;
     }
 
     function onPageHide() {
@@ -514,15 +557,18 @@
 
     function clearMapState() {
         for (const marker of markers.values()) marker.remove();
-        for (const animation of markerAnimations.values()) cancelAnimationFrame(animation);
-        markerAnimations.clear();
         markers.clear();
         people.clear();
+        activePopup?.remove();
+        activePopup = null;
+        friendEventVersions.clear();
+        offlineTimestamps.clear();
     }
 
     window.RevLiveFriends = Object.freeze({
         isReady: () => Boolean(map),
-        isSharing: () => sharing,
+        isSharing: () => shareState === "ACTIVE",
+        isVisible: () => visible,
         getLocationCount: () => people.size,
         openPanel: () => panel?.showModal(),
         toggleVisibility: () => setVisibility(!visible)

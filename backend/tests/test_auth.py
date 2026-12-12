@@ -1166,10 +1166,26 @@ def test_live_gps_websocket_routes_only_to_accepted_friend_and_stops_immediately
                     await notify_expired_locations(expired, db)
                 return sent
             expired_events = asyncio.run(expire_now())
-            assert expired_events == [(friend.id, {"type": "friend.location.offline", "data": {"user_id": str(sender.id)}})]
+            assert len(expired_events) == 1
+            recipient_id, offline_event = expired_events[0]
+            assert recipient_id == friend.id
+            assert offline_event["type"] == "friend.location.offline"
+            assert offline_event["data"]["user_id"] == str(sender.id)
+            assert datetime.fromisoformat(offline_event["data"]["updated_at"]).tzinfo is not None
             assert client.get("/api/v1/friends/locations", headers=headers[friend.id]).json()["data"]["items"] == []
             ws_a.send_json({"type": "location.share.stop"})
             ws_a.receive_json()
+            removed_events = []
+            async def capture_removal(user_id, event):
+                removed_events.append((user_id, event))
+            monkeypatch.setattr(manager, "send_user", capture_removal)
+            response = client.delete(f"/api/v1/friends/{sender.id}", headers=headers[friend.id])
+            assert response.status_code == 204
+            assert [recipient for recipient, _ in removed_events] == [sender.id, friend.id]
+            assert all(event["type"] == "friends.friend_removed" for _, event in removed_events)
+            assert [event["data"]["user_id"] for _, event in removed_events] == [str(friend.id), str(sender.id)]
+            assert all(datetime.fromisoformat(event["data"]["updated_at"]).tzinfo
+                       for _, event in removed_events)
 
 
 def test_targeted_announcement_popup_read_stats_and_deactivation(auth_client, monkeypatch) -> None:

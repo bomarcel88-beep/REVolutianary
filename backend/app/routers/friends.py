@@ -42,6 +42,10 @@ async def _send_location_event(db: Session, sender_id: UUID, kind: str, data: di
         await manager.send_user(recipient_id, {"type": kind, "data": data})
 
 
+def _offline_location(user_id: UUID) -> dict:
+    return {"user_id": str(user_id), "updated_at": datetime.now(timezone.utc).isoformat()}
+
+
 @router.get("/friends/locations")
 async def friends_locations(user: User = Depends(require_user), db: Session = Depends(get_db)):
     ids = _friend_ids(db, user.id)
@@ -168,10 +172,10 @@ def list_friends(page: int = Query(1, ge=1), limit: int = Query(20, ge=1, le=100
 
 @router.delete("/friends/{user_id}", status_code=status.HTTP_204_NO_CONTENT)
 async def remove_friend(user_id: UUID, user: User = Depends(require_user), db: Session = Depends(get_db)):
-    row = remove_friendship(db, user.id, user_id)
-    await _emit("friends.friend_removed", row, user_id)
-    await manager.send_user(user_id, {"type": "friends.friend_removed", "data": {"user_id": str(user.id)}})
-    await manager.send_user(user.id, {"type": "friends.friend_removed", "data": {"user_id": str(user_id)}})
+    remove_friendship(db, user.id, user_id)
+    removed_at = datetime.now(timezone.utc).isoformat()
+    await manager.send_user(user_id, {"type": "friends.friend_removed", "data": {"user_id": str(user.id), "updated_at": removed_at}})
+    await manager.send_user(user.id, {"type": "friends.friend_removed", "data": {"user_id": str(user_id), "updated_at": removed_at}})
     return Response(status_code=204)
 
 
@@ -248,7 +252,7 @@ async def friend_events(websocket: WebSocket, ticket: str = Query(min_length=20,
                 if message["type"] == "location.share.stop":
                     removed = await live_locations.remove(user_id)
                     if removed:
-                        await _send_location_event(db, user_id, "friend.location.offline", {"user_id": str(user_id)})
+                        await _send_location_event(db, user_id, "friend.location.offline", _offline_location(user_id))
                     await websocket.send_json({"type": "location.share.status", "data": {"sharing": False}})
                 else:
                     await live_locations.start(user_id)
@@ -261,4 +265,4 @@ async def friend_events(websocket: WebSocket, ticket: str = Query(min_length=20,
     finally:
         await manager.disconnect(user_id, websocket)
         if not await manager.has_connections(user_id) and await live_locations.remove(user_id):
-            await _send_location_event(db, user_id, "friend.location.offline", {"user_id": str(user_id)})
+            await _send_location_event(db, user_id, "friend.location.offline", _offline_location(user_id))

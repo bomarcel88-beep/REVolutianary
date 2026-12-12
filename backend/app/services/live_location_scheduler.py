@@ -1,6 +1,7 @@
 """Expire ephemeral GPS points and notify currently authorized friends."""
 import asyncio
 import logging
+from datetime import datetime, timezone
 
 from sqlalchemy import or_, select
 
@@ -26,7 +27,7 @@ async def notify_expired_locations(expired: list[UUID], db) -> None:
             recipient_id = relation.user_high_id if relation.user_low_id == owner_id else relation.user_low_id
             await manager.send_user(recipient_id, {
                 "type": "friend.location.offline",
-                "data": {"user_id": str(owner_id)},
+                "data": {"user_id": str(owner_id), "updated_at": datetime.now(timezone.utc).isoformat()},
             })
 
 
