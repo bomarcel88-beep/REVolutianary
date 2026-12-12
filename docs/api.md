@@ -236,6 +236,20 @@ MySQL stores one canonical record per unordered pair, protected by a UNIQUE cons
 
 WebSocket events are JSON objects `{ "type": "friends.…", "data": { "request_id", "requester_id", "recipient_id", "status", "updated_at" } }`. Supported types are `friends.request_received`, `friends.request_accepted`, `friends.request_rejected`, `friends.request_cancelled`, and `friends.friend_removed`. Events are delivered only to the other participant involved in the transition. A user obtains a short-lived ticket over authenticated REST, then opens the socket; tickets are random, hashed in MySQL, single-use, and bound to an active USER. Clients may send `{ "type": "ping" }` and receive `{ "type": "pong" }`; other client messages close the socket. Relationship state is persisted; transient socket event delivery is not queued. The connection manager is in-memory and supports one backend process only. With multiple workers/instances, a shared broker will be needed.
 
+### Live Friends: approximate festival zones
+
+Live Friends uses a participant-selected **stage zone** from the active festival. It does not collect GPS data or accept arbitrary coordinates. Sharing is opt-in and expires after two hours; choose a zone again to resume after expiry.
+
+| Method | Path | Access | Behavior |
+|---|---|---|---|
+| GET | `/friends/me/presence?festival_id={uuid}` | USER | Own sharing state for a festival |
+| PUT | `/friends/me/presence` | USER | Body `{ "festival_id": "…", "zone_id": "…", "sharing_enabled": true }`; selects a festival stage and explicitly enables sharing |
+| DELETE | `/friends/me/presence?festival_id={uuid}` | USER | Stops sharing and clears the selected zone; HTTP 204 |
+| POST | `/friends/me/ghost` | USER | Disables and clears all own shares across festivals |
+| GET | `/friends/presence?festival_id={uuid}` | USER | Returns only unexpired zones shared by currently accepted friends |
+
+The shared-zone response contains `{ "items": [{ "user_id", "username", "display_name", "zone_id", "zone_name", "latitude", "longitude", "expires_at" }] }`. Coordinates are the festival stage marker coordinates, not participant device coordinates. Requests to change sharing derive the participant from the authenticated USER token. Zone selection must resolve to an active stage belonging to the selected festival. Removing a friendship immediately removes that user from subsequent authorized snapshots. The single-process Friends WebSocket sends `friends.presence_updated` and `friends.sharing_disabled` invalidation events only to accepted friends; clients reload the REST snapshot after those events and after reconnect. `friends.presence_removed` invalidates the affected user's marker when a friendship is removed. Expired shares are omitted from snapshots; clients clear markers when the share's `expires_at` passes. Multi-instance socket delivery requires a shared broker and is not supported by the current in-memory manager.
+
 ## Community feed
 
 | Method | Path | Access |

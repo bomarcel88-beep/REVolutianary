@@ -12,7 +12,7 @@ from sqlalchemy.orm import Session
 from app.core.config import settings
 from app.core.database import get_db
 from app.core.dependencies import require_user
-from app.models import Friendship, ParticipantProfile, User, UserRole, WebSocketTicket
+from app.models import Friendship, ParticipantProfile, User, UserRole, WebSocketTicket, FriendPresence, Festival, Location, Stage
 from app.models.user import utc_now_naive
 from app.schemas.features import FriendRequestOut, FriendSearchOut, WebSocketTicketOut
 from app.services.friend_service import remove_friendship, request_friendship, transition_request
@@ -24,6 +24,88 @@ TICKET_TTL_SECONDS = 60
 
 def _envelope(data):
     return {"success": True, "data": data, "meta": {}}
+
+
+def _friend_ids(db: Session, user_id: UUID) -> list[UUID]:
+    rows = db.scalars(select(Friendship).where(Friendship.status == "ACCEPTED",
+        or_(Friendship.user_low_id == user_id, Friendship.user_high_id == user_id))).all()
+    return [r.user_high_id if r.user_low_id == user_id else r.user_low_id for r in rows]
+
+
+async def _presence_event(db: Session, user_id: UUID, kind: str) -> None:
+    await manager.send_user(user_id, {"type": kind, "data": {"user_id": str(user_id)}})
+    for friend_id in _friend_ids(db, user_id):
+        await manager.send_user(friend_id, {"type": kind, "data": {"user_id": str(user_id)}})
+
+
+@router.get("/friends/presence")
+def shared_friend_zones(festival_id: UUID, user: User = Depends(require_user), db: Session = Depends(get_db)):
+    allowed = _friend_ids(db, user.id)
+    if not allowed:
+        return _envelope({"items": []})
+    rows = db.execute(select(FriendPresence, ParticipantProfile, Location).join(
+        ParticipantProfile, ParticipantProfile.user_id == FriendPresence.user_id).join(
+        Location, Location.id == FriendPresence.zone_id).where(
+        FriendPresence.user_id.in_(allowed), FriendPresence.festival_id == festival_id,
+        FriendPresence.sharing_enabled.is_(True), FriendPresence.expires_at > utc_now_naive(),
+        Location.is_active.is_(True))).all()
+    return _envelope({"items": [{"user_id": str(p.user_id), "username": prof.username,
+        "display_name": prof.display_name or prof.username, "zone_id": str(loc.id), "zone_name": loc.name,
+        "latitude": float(loc.latitude), "longitude": float(loc.longitude),
+        "expires_at": p.expires_at.replace(tzinfo=timezone.utc).isoformat()} for p, prof, loc in rows]})
+
+
+@router.get("/friends/me/presence")
+def own_presence(festival_id: UUID, user: User = Depends(require_user), db: Session = Depends(get_db)):
+    row = db.get(FriendPresence, (user.id, festival_id))
+    valid = bool(row and row.sharing_enabled and row.expires_at and row.expires_at > utc_now_naive())
+    return _envelope({"sharing_enabled": valid, "zone_id": str(row.zone_id) if valid and row.zone_id else None})
+
+
+@router.put("/friends/me/presence")
+async def enable_presence(payload: dict, user: User = Depends(require_user), db: Session = Depends(get_db)):
+    try:
+        festival_id, zone_id = UUID(payload["festival_id"]), UUID(payload["zone_id"])
+    except (KeyError, ValueError, TypeError):
+        raise HTTPException(422, "festival_id and zone_id are required") from None
+    if payload.get("sharing_enabled") is not True:
+        raise HTTPException(422, "Explicit sharing_enabled=true is required")
+    zone = db.scalar(select(Location).join(Stage, Stage.location_id == Location.id).where(
+        Stage.festival_id == festival_id, Location.id == zone_id, Location.is_active.is_(True)))
+    if zone is None or db.get(Festival, festival_id) is None:
+        raise HTTPException(404, "Festival stage zone not found")
+    row = db.get(FriendPresence, (user.id, festival_id))
+    if row is None:
+        row = FriendPresence(user_id=user.id, festival_id=festival_id)
+        db.add(row)
+    row.zone_id, row.sharing_enabled = zone_id, True
+    row.updated_at = utc_now_naive()
+    row.expires_at = row.updated_at + timedelta(hours=2)
+    db.commit()
+    await _presence_event(db, user.id, "friends.presence_updated")
+    return _envelope({"sharing_enabled": True, "zone_id": str(zone_id), "expires_at": row.expires_at.replace(tzinfo=timezone.utc).isoformat()})
+
+
+@router.delete("/friends/me/presence", status_code=status.HTTP_204_NO_CONTENT)
+async def disable_presence(festival_id: UUID, user: User = Depends(require_user), db: Session = Depends(get_db)):
+    row = db.get(FriendPresence, (user.id, festival_id))
+    if row:
+        row.sharing_enabled, row.zone_id, row.expires_at = False, None, None
+        row.updated_at = utc_now_naive()
+        db.commit()
+    await _presence_event(db, user.id, "friends.sharing_disabled")
+    return Response(status_code=204)
+
+
+@router.post("/friends/me/ghost")
+async def enable_ghost_mode(user: User = Depends(require_user), db: Session = Depends(get_db)):
+    rows = db.scalars(select(FriendPresence).where(FriendPresence.user_id == user.id)).all()
+    for row in rows:
+        row.sharing_enabled, row.zone_id, row.expires_at = False, None, None
+        row.updated_at = utc_now_naive()
+    db.commit()
+    await _presence_event(db, user.id, "friends.sharing_disabled")
+    return _envelope({"ghost_mode": True})
 
 
 def _page(db: Session, query, page: int, limit: int, serializer):
@@ -136,6 +218,8 @@ def list_friends(page: int = Query(1, ge=1), limit: int = Query(20, ge=1, le=100
 async def remove_friend(user_id: UUID, user: User = Depends(require_user), db: Session = Depends(get_db)):
     row = remove_friendship(db, user.id, user_id)
     await _emit("friends.friend_removed", row, user_id)
+    await manager.send_user(user_id, {"type": "friends.presence_removed", "data": {"user_id": str(user.id)}})
+    await manager.send_user(user.id, {"type": "friends.presence_removed", "data": {"user_id": str(user_id)}})
     return Response(status_code=204)
 
 
