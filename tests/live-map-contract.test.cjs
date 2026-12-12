@@ -44,6 +44,9 @@ test("GPS lifecycle requires a deliberate permission flow and prevents duplicate
     assert.match(map, /navigator\.geolocation\.watchPosition/);
     assert.match(map, /navigator\.geolocation\.clearWatch/);
     assert.match(map, /stopPending/);
+    assert.match(map, /let latestPosition = null/);
+    assert.match(map, /if \(latestPosition\) sendPosition\(latestPosition, true\)/);
+    assert.doesNotMatch(map.slice(map.indexOf("function startShare()"), map.indexOf("function sendPosition")), /if \(!connected\)/);
 });
 
 test("Map toolbar reflects marker visibility and old map-only systems are not loaded", () => {

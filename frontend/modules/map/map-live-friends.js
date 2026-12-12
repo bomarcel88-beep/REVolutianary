@@ -17,6 +17,7 @@
     let shareState = "DISABLED";
     let permissionRequest = 0;
     let stopPending = false;
+    let latestPosition = null;
     let eventVersion = 0;
     let lastSent = 0;
     const listeners = [];
@@ -413,11 +414,6 @@
             return;
         }
 
-        if (!connected) {
-            setStatus("Connecting to live service…");
-            return;
-        }
-
         shareState = "REQUESTING_PERMISSION";
         const request = ++permissionRequest;
         shareButton.disabled = true;
@@ -430,9 +426,11 @@
             stopPending = false;
             shareButton.disabled = false;
             shareButton.textContent = "Disable Live Location";
-            setStatus("Live location sharing is on");
-            send({ type: "location.share.start" });
-            sendPosition(position);
+            setStatus(connected
+                ? "Live location sharing is on"
+                : "Location confirmed · connecting to live service…");
+            if (connected) send({ type: "location.share.start" });
+            sendPosition(position, true);
             watchId = navigator.geolocation.watchPosition(
                 sendPosition,
                 error => {
@@ -453,8 +451,8 @@
         }, { enableHighAccuracy: true, maximumAge: 5000, timeout: 15000 });
     }
 
-    function sendPosition(position) {
-        if (!sharing || !connected) return;
+    function sendPosition(position, force = false) {
+        if (!sharing) return;
 
         const latitude = position?.coords?.latitude;
         const longitude = position?.coords?.longitude;
@@ -463,16 +461,19 @@
             !Number.isFinite(longitude) || longitude < -180 || longitude > 180 ||
             !Number.isFinite(accuracy) || accuracy < 0) return;
 
-        const now = Date.now();
-        if (now - lastSent < 3000) return;
-        lastSent = now;
+        latestPosition = position;
+        if (!connected) return;
 
-        send({
+        const now = Date.now();
+        if (!force && now - lastSent < 3000) return;
+
+        const sent = send({
             type: "location.update",
             latitude: position.coords.latitude,
             longitude: position.coords.longitude,
             accuracy: position.coords.accuracy
         });
+        if (sent) lastSent = now;
     }
 
     function stopShare() {
@@ -481,6 +482,7 @@
         if (watchId !== null) navigator.geolocation.clearWatch(watchId);
         watchId = null;
         sharing = false;
+        latestPosition = null;
         shareState = "DISABLED";
         if (wasSharing && !connected) stopPending = true;
 
@@ -510,7 +512,10 @@
         connected = event.detail?.connected === true;
         if (connected) {
             setStatus(sharing ? "Sharing your live location" : "Connected · sharing is off");
-            if (sharing) send({ type: "location.share.start" });
+            if (sharing) {
+                send({ type: "location.share.start" });
+                if (latestPosition) sendPosition(latestPosition, true);
+            }
             else if (stopPending) {
                 stopPending = !send({ type: "location.share.stop" });
             }
