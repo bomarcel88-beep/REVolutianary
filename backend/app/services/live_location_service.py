@@ -11,6 +11,7 @@ class LiveLocationService:
     def __init__(self) -> None:
         self._locations: dict[UUID, dict] = {}
         self._sharing: set[UUID] = set()
+        self._pending_expired: set[UUID] = set()
         self._lock = asyncio.Lock()
 
     async def update(self, user_id: UUID, latitude: float, longitude: float, accuracy: float) -> dict | None:
@@ -24,6 +25,7 @@ class LiveLocationService:
             data = {"user_id": str(user_id), "latitude": latitude, "longitude": longitude,
                     "accuracy": accuracy, "updated_at": now.isoformat(), "_updated_at": now}
             self._locations[user_id] = data
+            self._pending_expired.discard(user_id)
             self._expire_locked(now)
             return self._public(data)
 
@@ -50,13 +52,22 @@ class LiveLocationService:
     async def expire(self) -> list[UUID]:
         """Remove stale points once and return owners for offline notifications."""
         async with self._lock:
-            return self._expire_locked(datetime.now(timezone.utc))
+            self._expire_locked(datetime.now(timezone.utc))
+            expired = list(self._pending_expired)
+            self._pending_expired.clear()
+            return expired
+
+    async def has_location(self, user_id: UUID) -> bool:
+        async with self._lock:
+            self._expire_locked(datetime.now(timezone.utc))
+            return user_id in self._locations
 
     def _expire_locked(self, now: datetime) -> list[UUID]:
         expired = [uid for uid, row in self._locations.items()
                    if (now - row["_updated_at"]).total_seconds() > LOCATION_TTL_SECONDS]
         for uid in expired:
             self._locations.pop(uid, None)
+        self._pending_expired.update(expired)
         return expired
 
     @staticmethod

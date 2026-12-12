@@ -16,6 +16,8 @@ SWEEP_INTERVAL_SECONDS = 5
 
 async def notify_expired_locations(expired: list[UUID], db) -> None:
     for owner_id in expired:
+        if await live_locations.has_location(owner_id):
+            continue
         friend_rows = db.scalars(select(Friendship).where(
             Friendship.status == "ACCEPTED",
             or_(Friendship.user_low_id == owner_id, Friendship.user_high_id == owner_id),

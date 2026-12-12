@@ -1116,8 +1116,8 @@ def test_live_location_service_requires_opt_in_throttles_and_expires() -> None:
         assert await service.snapshot({user_id})
         async with service._lock:
             service._locations[user_id]["_updated_at"] -= timedelta(seconds=LOCATION_TTL_SECONDS + 1)
-        assert await service.expire() == [user_id]
         assert await service.snapshot({user_id}) == []
+        assert await service.expire() == [user_id]
         assert await service.remove(user_id) is False
 
     asyncio.run(scenario())

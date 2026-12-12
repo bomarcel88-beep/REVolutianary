@@ -5,6 +5,7 @@
 
     const markers = new Map();
     const people = new Map();
+    const markerAnimations = new Map();
 
     let map = null;
     let watchId = null;
@@ -238,8 +239,11 @@
             !Number.isFinite(+p.longitude)
         ) return;
 
+        const previous = people.get(p.user_id);
+        if (previous && Date.parse(p.updated_at) < Date.parse(previous.updated_at)) return;
+
         people.set(p.user_id, {
-            ...people.get(p.user_id),
+            ...previous,
             ...p
         });
 
@@ -272,6 +276,8 @@
                 markers.set(p.user_id, marker);
 
             } else {
+                const pending = markerAnimations.get(p.user_id);
+                if (pending) cancelAnimationFrame(pending);
                 const from = marker.getLngLat();
 
                 const to = {
@@ -283,7 +289,7 @@
                 const duration = 600;
 
                 const move = now => {
-                    if (!markers.has(p.user_id)) return;
+                    if (markers.get(p.user_id) !== marker) return;
 
                     const t = Math.min(
                         1,
@@ -295,10 +301,14 @@
                         from.lat + (to.lat - from.lat) * t
                     ]);
 
-                    if (t < 1) requestAnimationFrame(move);
+                    if (t < 1) {
+                        markerAnimations.set(p.user_id, requestAnimationFrame(move));
+                    } else {
+                        markerAnimations.delete(p.user_id);
+                    }
                 };
 
-                requestAnimationFrame(move);
+                markerAnimations.set(p.user_id, requestAnimationFrame(move));
             }
         }
 
@@ -336,6 +346,9 @@
     }
 
     function remove(userId) {
+        const animation = markerAnimations.get(userId);
+        if (animation) cancelAnimationFrame(animation);
+        markerAnimations.delete(userId);
         markers.get(userId)?.remove();
         markers.delete(userId);
         people.delete(userId);
@@ -360,6 +373,10 @@
         }
     }
 
+    function requestSnapshot() {
+        if (!send({ type: "friends.locations.request" })) snapshot();
+    }
+
     function handleSocketEvent(message) {
         if (message.type === "friends.locations.snapshot") {
             const keep = new Set();
@@ -377,7 +394,7 @@
         } else if (message.type === "friend.location.offline") {
             remove(message.data.user_id);
         } else if (message.type === "friends.friend_removed") {
-            snapshot();
+            requestSnapshot();
         } else if (message.type === "location.share.status") {
             if (message.data.error) setStatus(message.data.error);
         }
@@ -463,16 +480,12 @@
         map = window.RevFestivalMap?.getMap();
         if (!map) return;
 
-        document.getElementById("rev-compact-open-friends")?.addEventListener("click", () => panel.showModal());
-        document.getElementById("rev-compact-toggle-friends")?.addEventListener("click", () => setVisibility(!visible));
-
         window.addEventListener("festival:socket-status", event => {
             connected = event.detail?.connected === true;
             if (connected) {
                 setStatus(sharing ? "Sharing your live location" : "Connected · sharing is off");
                 if (sharing) send({ type: "location.share.start" });
-                send({ type: "friends.locations.request" });
-                snapshot();
+                requestSnapshot();
             } else {
                 setStatus("Connection lost · reconnecting");
             }
@@ -484,8 +497,7 @@
 
         connected = window.HackstageLiveSocket?.isConnected() === true;
         if (connected) {
-            send({ type: "friends.locations.request" });
-            snapshot();
+            requestSnapshot();
         }
     }
 
@@ -502,6 +514,8 @@
 
     function clearMapState() {
         for (const marker of markers.values()) marker.remove();
+        for (const animation of markerAnimations.values()) cancelAnimationFrame(animation);
+        markerAnimations.clear();
         markers.clear();
         people.clear();
     }
